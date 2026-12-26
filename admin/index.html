@@ -9,7 +9,15 @@
   <link rel="stylesheet" href="../assets/css/admin.css">
   <script defer src="../assets/js/repair-system.js"></script>
   <script defer src="../assets/js/admin-backup.js"></script>
-</head>
+<style>
+.fc-main .fc-section:not(.active){display:none!important}
+.fc-main .fc-section.fc-stack.active{display:grid}
+.fc-nav .stock-link{display:block;background:#fff;color:#174447;font-weight:700;border-radius:10px;padding:13px 12px;text-decoration:none}
+.fc-nav .stock-link:hover{background:#def5ee}
+.fc-main .fc-actions summary{cursor:pointer;padding:10px}
+.fc-main .fc-stack>*{min-width:0}
+@media(max-width:700px){.fc-main .fc-actions{display:flex;flex-wrap:wrap;gap:10px}.fc-main{min-width:0}}
+</style></head>
 <body class="fc-admin-body">
   <main id="fc-login" class="fc-login">
     <form id="login-form" class="fc-card fc-form">
@@ -36,9 +44,10 @@
         <button type="button" data-section="tickets">Repair Tickets</button>
         <button type="button" data-section="parts-waiting">Parts Waiting</button>
         <button type="button" data-section="orders">Part Orders</button>
-        <button type="button" data-section="inventory">Inventory</button>
+        <a class="stock-link" href="../repair-cloud/index.html#stock">Cloud Inventory</a>
+        <button type="button" data-section="inventory">Local Inventory</button>
         <button type="button" data-section="chat-inbox">Chat Inbox <span id="chat-nav-badge" class="fc-nav-badge" hidden>0</span></button>
-        <button type="button" data-section="campaigns">Campaigns / Email Marketing</button>
+        <button type="button" data-section="campaigns">Campaigns</button>
         <button type="button" data-section="search">Search</button>
       </nav>
       <button type="button" class="fc-logout">Log Out</button>
@@ -52,7 +61,7 @@
           <a href="../track-repair/" target="_blank" rel="noopener noreferrer">Open tracking page</a>
           <button id="download-local-backup" class="fc-btn" type="button">Download local backup</button>
           <span id="backup-status" role="status" aria-live="polite"></span>
-          <button id="seed-workflow" class="fc-btn accent" type="button">Create Test Workflow</button>
+          <details><summary>Test tools</summary><p>Test data can replace local records. Back up first.</p><button id="seed-workflow" class="fc-btn accent" type="button">Create Test Workflow</button></details>
         </div>
       </div>
 
@@ -306,6 +315,7 @@
       </section>
 
       <section id="section-inventory" class="fc-section fc-stack">
+        <div class="fc-card"><a class="fc-btn" href="../repair-cloud/index.html#stock">Open cloud inventory</a><p>Use your online repair owner login. The inventory below is stored on this browser only.</p></div>
         <form id="catalog-form" class="fc-card fc-form three">
           <h2 class="wide">Catalog Setup</h2>
           <label>New brand <input name="brandName" placeholder="Apple, Samsung, Google"></label>
@@ -317,7 +327,7 @@
           <div id="catalog-message" class="wide fc-alert" hidden></div>
         </form>
         <form id="inventory-form" class="fc-card fc-form three">
-          <h2 class="wide">Inventory / Stock System</h2>
+          <h2 class="wide">Local inventory &middot; This browser only</h2>
           <label>Brand <select id="inventory-brand" name="brandId" required></select></label>
           <label>Search model <input id="inventory-model-search" type="search" placeholder="Search iPhone 13, 15 Pro Max, Galaxy..."></label>
           <label>Device model <select id="inventory-model" name="deviceModelId" required></select></label>
@@ -374,7 +384,7 @@
 
       <section id="section-campaigns" class="fc-section fc-stack">
         <form id="campaign-form" class="fc-card fc-form three">
-          <h2 class="wide">Campaigns / Email Marketing</h2>
+          <h2 class="wide">Campaigns</h2>
           <p class="wide fc-muted">Campaigns are never created automatically. Create the campaign, choose the offer, select the target, then schedule the exact send date and time.</p>
           <label>Campaign name <input name="campaignName" required></label>
           <label>Campaign title / email subject <input name="subject" required></label>

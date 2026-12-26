@@ -1,0 +1,16 @@
+#stock{scroll-margin-top:16px;overflow-wrap:anywhere}
+#stock>details>summary{font-size:1.22rem;color:#215d60}
+#stock fieldset{border:none;padding:0;margin:0;min-width:0}
+#stock .fields,#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+#stock label,#parts article{margin:6px 0;min-width:0}
+#parts article{padding:16px;background:#f5faf9}
+#stock input,#stock select{max-width:100%;min-width:0;font-size:16px}
+#stock [hidden]{display:none!important}
+#stockNote{position:sticky;bottom:0;background:#eff7f6;padding:8px;font-weight:600}
+#stockNote:empty{display:none}
+#review,#stock form{background:#f6fafc;border-radius:12px;padding:16px;margin:16px 0}
+#diff{max-height:45vh;overflow:auto}
+#stock #review:not([hidden])~#parts button{display:none}
+@media(max-width:560px){#stock button{width:100%;margin:4px 0}#stock{padding:14px}}
+
+#workspace:has(#stock>details[open])>section:not(#stock),#workspace:has(#stock>details[open])>#reload{display:none}

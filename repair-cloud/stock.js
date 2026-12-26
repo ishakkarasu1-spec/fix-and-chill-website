@@ -1,0 +1,128 @@
+(()=>{
+'use strict';
+const D=StockData,workspace=document.querySelector('#workspace'),box=document.createElement('section');
+box.id='stock';
+box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
+<p>Supabase • Separate from browser-only inventory. Local tickets do not deduct this stock.</p>
+<fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">Add part</button>
+<button id="exportStock" class="secondary">Export CSV</button>
+<details id="bulk"><summary>Import Excel or CSV</summary>
+<a href="inventory-template.xlsx" download>Download Excel template</a>
+<p>Use the Inventory sheet. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
+<label>Preview file<input type="file" accept=".xlsx,.csv"></label></details>
+<form hidden autocomplete="off"><h3>Part details</h3><div class="fields"></div>
+<p>On hand includes held units. Use Review for unverified parts. Enter the full repair price in USD.</p>
+<button>Preview changes</button><button type="button" class="secondary" id="cancelEdit">Cancel</button></form>
+<div id="review" hidden><h3>Review changes</h3><div id="diff"></div><button id="confirmStock">Save to cloud</button><button id="discard" class="secondary">Discard</button></div>
+<label>Find parts<input type="search" placeholder="Model, part or SKU"></label>
+<label class="check-row"><input type="checkbox"> Low stock only</label>
+<div id="counts"></div><div id="parts"></div></fieldset>
+<p id="stockNote" role="status"></p></details>`;
+workspace.querySelector('#reload').after(box);
+const $=s=>box.querySelector(s), form=$('form'),panel=$('details'),file=$('[type=file]'),f={},search=$('[type=search]'),low=$('[type=checkbox]');
+let items=[],pending=[],epoch=0,editing=false;
+const note=s=>{$('#stockNote').textContent=s};
+function node(tag,text,parent){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function fill(el,opts){el.replaceChildren(...opts.map(v=>new Option(v,v)))}
+D.fields.forEach((k,i)=>{
+ const label=node('label',D.labels[i],$('.fields'));
+ const el=f[k]=node(k in D.options||k==='quality'?'select':'input','',label);
+ if(D.options[k])fill(el,D.options[k]);
+ if(k==='revision')el.readOnly=true;
+ if(['on_hand','low_alert'].includes(k))el.inputMode='numeric';
+ if(k.endsWith('_cents'))el.inputMode='decimal';
+});
+function quality(){
+ const choices=D.grades(f.brand.value,f.model.value.trim(),f.part.value),old=f.quality.value;
+ fill(f.quality,choices.length?choices:['Not offered']);
+ if(choices.includes(old))f.quality.value=old;
+}
+[f.brand,f.model,f.part].forEach(el=>el.oninput=quality);
+function cancel(){
+ editing=false;pending=[];form.reset();form.hidden=true;$('#review').hidden=true;$('#diff').replaceChildren();file.value='';
+}
+function edit(item){
+ cancel();editing=!!item;
+ const v=D.values(item||{brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
+ D.fields.forEach((k,i)=>{f[k].value=v[i];if(k!=='revision')f[k].disabled=editing&&i<5});
+ quality();if(item)f.quality.value=item.quality;
+ form.hidden=false;form.scrollIntoView({block:'start'});
+}
+function render(){
+ const list=$('#parts');list.replaceChildren();
+ const found=items.filter(r=>(!low.checked||r.on_hand-r.reserved<=r.low_alert)&&[r.model,r.sku,r.brand,r.part,r.quality].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));
+ $('#counts').textContent=found.length+' of '+items.length+' parts';
+ for(const r of found){
+ const card=node('article','',list),free=r.on_hand-r.reserved;
+ node('strong',r.model+' · '+r.part,card);
+ node('div',r.sku+' / '+r.quality,card);
+ node('div',r.offer+' · '+(r.repair_cents==null?'Unpriced':'$'+(r.repair_cents/100).toFixed(2)),card);
+ node('div',r.on_hand+' on hand · '+r.reserved+' held · '+free+' free',card);
+ if(free<=r.low_alert)node('strong','Low stock ',card);
+ node('button','Edit',card).onclick=()=>edit(r);
+ }
+}
+async function rpc(name,data,id){
+ const token=await FC_SESSION.access();
+ if(id!==epoch||workspace.hidden)throw Error('Sign in again.');
+ const res=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_inventory_'+name,{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(20000)});
+ if(!res.ok)throw Error(res.status===401||res.status===403?'Sign in with an owner account.':'Request failed. Refresh and check revisions, variants and quantities.');
+ return res.json();
+}
+async function load(rows){
+ const id=++epoch;$('fieldset').disabled=true;note(rows?'Saving…':'Loading…');
+ try{
+ if(rows)await rpc('save',{rows_in:rows},id);
+ const data=await rpc('list',{},id);
+ if(id!==epoch||workspace.hidden)return;
+ items=data;cancel();render();note(rows?'Saved '+rows.length+' item(s).':'Cloud stock loaded.');
+ }catch(e){if(id===epoch){cancel();items=[];render();note((rows?'Save unconfirmed. Refresh before retrying. ':'')+e.message)}}
+ finally{if(id===epoch)$('fieldset').disabled=false}
+}
+function preview(raw){
+ const changes=D.validate(raw,items),diff=$('#diff');diff.replaceChildren();
+ pending=[];
+ for(const r of changes){
+ const old=items.find(x=>x.sku===r.sku),v=D.values(r),prior=D.values(old||{});
+ const lines=v.flatMap((s,i)=>s===prior[i]?[]:[D.labels[i]+': '+(prior[i]||'—')+' → '+(s||'—')]);
+ if(!lines.length)continue;
+ pending.push(r);node('strong',r.sku+' · '+r.model,diff);node('p',lines.join(' · '),diff);
+ }
+ if(!pending.length)throw Error('No changes.');
+ form.hidden=true;$('#review').hidden=false;$('#review').scrollIntoView({block:'start'});note('');
+}
+form.onsubmit=e=>{e.preventDefault();try{preview([D.fields.map(k=>f[k].value)])}catch(err){alert(err.message)}};
+file.onchange=async()=>{
+ const selected=file.files[0];if(!selected)return;
+ const id=epoch;cancel();$('fieldset').disabled=true;
+ try{
+ if(selected.size>3000000)throw Error('Maximum file size is 3 MB.');
+ const rows=/\.xlsx$/i.test(selected.name)?await readInventoryWorkbook(selected):D.csv(await selected.text());
+ if(id===epoch)preview(D.sheet(rows));
+ }catch(e){if(id===epoch)alert(e.message)}
+ finally{if(id===epoch)$('fieldset').disabled=false}
+};
+$('#confirmStock').onclick=()=>{if(pending.length)load(pending)};
+$('#discard').onclick=$('#cancelEdit').onclick=cancel;
+$('#refreshStock').onclick=()=>load();
+$('#addStock').onclick=()=>edit();
+low.onchange=search.oninput=render;
+$('#exportStock').onclick=()=>{
+ const csv=[D.labels,...items.map(D.values)].map(row=>row.map(v=>'"'+v.replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+ a.download='FixChill-Stock.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+panel.ontoggle=()=>{if(panel.open&&!workspace.hidden)load()};
+if(location.hash==='#stock'){
+ document.title='Cloud inventory | Fix & Chill';
+ document.querySelector('main h1').textContent='Cloud inventory';
+ document.querySelector('main h1 + p').textContent='Manage stock and repair prices with your owner account.';
+ const back=node('a','Back to admin',box);
+ back.href='../admin/';
+}
+function session(){
+ if(workspace.hidden){epoch++;panel.open=false;items=[];search.value='';low.checked=false;cancel();render();note('');$('fieldset').disabled=true}
+ else if(location.hash==='#stock'){panel.open=true;box.scrollIntoView()}
+}
+new MutationObserver(session).observe(workspace,{attributes:true,attributeFilter:['hidden']});session();
+})();
