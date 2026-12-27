@@ -208,7 +208,7 @@ function transition(s,id,act,values={}){
  case 'Mark ordered':check('Needs order');need(['PLP','MobileSentrix'].includes(values.supplier)&&values.eta,'Choose a supplier and ETA.');r.supplier=values.supplier;r.eta=values.eta;r.status='Ordered';r.state='ordered';r.fee=values.fee?20:0;break;
  case 'Receive':need(r.state==='ordered','Already received.');p.on_hand++;p.reserved++;p.revision++;r.state='special';if(active(r))r.status='Confirmed';break;
  case 'Start repair':check('Confirmed');r.status='In repair';break;
- case 'Complete & use part':check('In repair');need(['special','held'].includes(r.state),'No part reserved.');p.on_hand--;p.reserved--;p.revision++;r.state='used';r.status='Completed';break;
+ case 'Complete & use part':check('Confirmed','In repair');need(['special','held'].includes(r.state),'No part reserved.');p.on_hand--;p.reserved--;p.revision++;r.state='used';r.status='Completed';break;
  case 'Cancel ticket':need(active(r),'Ticket already closed.');if(r.state==='held'){p.reserved--;p.revision++;r.state='none'}r.status='Cancelled';break;
  case 'Supplier cancelled':need(r.status==='Cancelled'&&r.state==='ordered','Check order.');r.state='void';break;
  case 'Keep in inventory':case 'Returned to supplier':case 'Reassign':
@@ -229,7 +229,7 @@ function integrity(s){
 }
 function actions(r){
  if(r.status==='Cancelled')return r.state==='ordered'?['Receive','Supplier cancelled']:r.state==='special'?['Keep in inventory','Returned to supplier','Reassign']:[];
- const a={Requested:['Approve','Propose time','Decline'],Proposed:['Customer accepted','Propose time','Decline'],'Needs order':['Mark ordered','Reserve stock'],Ordered:['Receive'],Confirmed:['Start repair'],'In repair':['Complete & use part']}[r.status]||[];
+ const a={Requested:['Approve','Propose time','Decline'],Proposed:['Customer accepted','Propose time','Decline'],'Needs order':['Mark ordered','Reserve stock'],Ordered:['Receive'],Confirmed:['Complete & use part','Start repair'],'In repair':['Complete & use part']}[r.status]||[];
  return active(r)&&!['Requested','Proposed'].includes(r.status)?[...a,'Cancel ticket']:a;
 }
 
@@ -292,6 +292,7 @@ function render(){
  h+=tabs(view===2?['Requests','Today','Schedule']:['Active','Closed','All'])+card(groups[tab].length+' tickets',groups[tab].map(jobRow).join(''));
  }
  if(view===4){
+ h+='<section class="card pad"><h3>Using sample stock</h3><p>For real parts, open the separate owner workspace. Sample data never transfers.</p><a class="btn" href="inventory.html">Open live inventory ↗</a></section>';
  h+=toolbar(button('Import Excel / CSV','import','Upload'),button('Export CSV','export','Download'),'<a class="btn" href="inventory-template.xlsx" download>Excel template</a>',button('History','history','History'))+tabs(['All parts','Low stock','Reserved','Special order'])+'<input class="filter" placeholder="Filter model, SKU or part" aria-label="Filter stock"><div class="cards" id="parts"></div>';
  }
  if(view===5)h+=tabs(['Open','Received & held','History'])+card('Parts by ticket',(tab===0?orders:tab===1?s.jobs.filter(r=>r.state==='special'&&active(r)):s.jobs.filter(r=>r.supplier)).map(orderRow).join(''));
@@ -310,14 +311,14 @@ function stock(){
 const match=(sku)=>s.jobs.filter(r=>r.sku===sku&&r.status==='Needs order');
 function ticket(r){
  const p=part(r.sku);
- show('Repair FC-'+r.id,pill(r.status)+detail('Customer',person(r.cid).name)+detail('Contact',person(r.cid).contact)+detail('Device',p.model)+detail('Service',p.part+' · '+p.quality)+detail('Time',date(r.date)+' · '+time(r.time))+detail('Quoted price',money(r.price))+detail('Part status',r.state)+detail('Available / held',free(p)+' / '+p.reserved)+(r.supplier?detail('Supplier',r.supplier+' · ETA '+r.eta):'')+(r.fee?detail('Saturday delivery','$20'):'')+(r.status==='Cancelled'&&actions(r).length?'<p class="warn">Special order. This part stays unavailable until you choose what to do.</p>':'')+toolbar(...actions(r).map((a,i)=>button(a,'act:'+r.id+':'+a,'',i===0?'btn primary':'btn'))))
+ show('Repair FC-'+r.id,pill(r.status)+detail('Customer',person(r.cid).name)+detail('Contact',person(r.cid).contact)+detail('Device',p.model)+detail('Service',p.part+' · '+p.quality)+detail('Time',date(r.date)+' · '+time(r.time))+detail('Quoted price',money(r.price))+detail('Part status',r.state)+detail('Physical stock',p.on_hand)+detail('Available / held',free(p)+' / '+p.reserved)+detail('This ticket',({held:'1 reserved · not used',special:'1 reserved · special order',ordered:'In transit · no stock change',used:'1 deducted · completed'}[r.state]||'No active hold'))+(r.supplier?detail('Supplier',r.supplier+' · ETA '+r.eta):'')+(r.fee?detail('Saturday delivery','$20'):'')+(r.status==='Cancelled'&&actions(r).length?'<p class="warn">Special order. This part stays unavailable until you choose what to do.</p>':'')+toolbar(...actions(r).map((a,i)=>button(a,'act:'+r.id+':'+a,'',i===0?'btn primary':'btn'))))
 }
 function act(r,a){
  let more='';
  if(a==='Propose time')more=dates(r);
  if(a==='Mark ordered')more=select('Supplier','supplier',['PLP','MobileSentrix'])+input('Expected arrival','eta',day(1),'date')+'<label><input type="checkbox" name="fee"> Friday shipment & Saturday delivery confirmed by supplier and customer (+$20)</label>';
  if(a==='Reassign')more=select('Matching ticket','target',match(r.sku).map(j=>[j.id,'FC-'+j.id+' · '+person(j.cid).name]))+(match(r.sku).length?'':'<p>No compatible order waiting.</p>');
- const help={'Approve':'Reserve an available unit or open a special order.','Complete & use part':'Confirm the part was installed. This deducts one held unit.','Receive':'Add one physical unit and reserve it for this ticket immediately.','Cancel ticket':'Cancel before installation. Standard holds release immediately. Special orders require a separate decision.','Keep in inventory':'Release the hold. Special-order pricing rules remain unchanged.','Returned to supplier':'Confirm the part has physically left your stock.','Propose time':'Only updates this demo. No message will be sent.'};
+ const help={'Approve':'If available, 1 unit will be reserved. Physical count stays the same. Otherwise, an order is required.','Complete & use part':'Confirm the part was installed. This deducts one held unit.','Receive':'Add one physical unit and reserve it for this ticket immediately.','Cancel ticket':'Cancel before installation. Standard holds release immediately. Special orders require a separate decision.','Keep in inventory':'Release the hold. Special-order pricing rules remain unchanged.','Returned to supplier':'Confirm the part has physically left your stock.','Propose time':'Only updates this demo. No message will be sent.'};
  form(a,'<p>FC-'+r.id+' · '+esc(person(r.cid).name+' · '+r.sku)+'</p><p>'+esc(help[a]||'Confirm this ticket update.')+'</p>'+more,'act:'+r.id+':'+a,'Confirm')
 }
 function editor(sku){

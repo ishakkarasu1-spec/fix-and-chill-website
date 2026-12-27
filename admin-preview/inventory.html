@@ -1,0 +1,365 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://gdrwicmpzyyvztkjhuwv.supabase.co; script-src 'self' 'sha256-EZwwO3aGezGUkkxKgUseocHDTGl4cWKpjGmYJ42+PS0='; style-src 'unsafe-inline'; img-src data:; form-action 'none'"><meta name="referrer" content="no-referrer"><title>Fix & Chill | Owner inventory</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#15293b;font:14px/1.5 "Segoe UI",Arial,sans-serif;--green:#087664;--line:#e0e6ec;--muted:#617183}button,input,select,textarea{font:inherit;color:inherit}button,a{cursor:pointer;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;border:0;background:none;padding:0;gap:8px;font-weight:600;text-align:left}button:hover,a:hover{color:#00927c}button:focus-visible,a:focus-visible{outline:3px solid #30bfa4;outline-offset:2px}svg{width:19px;height:19px;flex:none;vertical-align:middle}aside{width:232px;background:#102d35;position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;overflow:auto;padding:24px 15px 16px;color:#d6e6e7;z-index:5}.brand{display:flex;align-items:center;gap:11px;padding:0 10px 24px;font-size:21px;color:#fff;letter-spacing:-.7px;font-weight:800}.brand i{width:40px;height:40px;background:#4ed2ac;color:#0c2c34;border-radius:13px;display:grid;place-items:center}.brand i svg{width:24px;height:24px}.brand small{display:block;font-size:10px;letter-spacing:1.6px;color:#afc9cc;font-weight:600}.group{font-size:10px;text-transform:uppercase;letter-spacing:1.7px;font-weight:700;color:#92adb2;margin:17px 14px 8px}aside button{justify-content:start;gap:13px;padding:12px 14px;border-radius:10px;font-weight:500;margin:1px 0}aside button:hover{background:#1b4047;color:white}aside button.sel{background:#215149;color:#85f4d1;font-weight:650}aside em{margin-left:auto;background:#ffd7a0;color:#774208;padding:1px 7px;border-radius:6px;font-style:normal;font-size:12px}.bottom{margin-top:auto;padding:20px 8px 0}.profile{display:flex;gap:12px;align-items:center;padding:18px 4px 0;border-top:1px solid #ffffff24}.profile small{color:#b0c5c9}main{margin-left:232px}header{background:#fff;border-bottom:1px solid var(--line);height:73px;padding:0 3.5%;display:flex;align-items:center;gap:18px}header .search{margin-right:auto;color:var(--muted);justify-content:start;font-weight:400}.preview{background:#fff5df;color:#865217;padding:5px 11px;border-radius:7px;font-size:12px;font-weight:600}#page{max-width:1520px;margin:auto;padding:28px 3.5% 48px}h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-1px;line-height:1.3}h2{font-size:18px;letter-spacing:-.35px}h3{font-size:15px}p,small,.muted{color:var(--muted)}small{display:block;font-size:12px;margin-top:2px}.title,.line,.toolbar,.head{display:flex;align-items:center;justify-content:space-between;gap:14px}.title{margin-bottom:24px;flex-wrap:wrap}.title p{margin-top:5px}.btn,a.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid #d6dfe6;background:#fff;padding:10px 15px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;min-height:42px}.btn:hover{border-color:#15957e;color:var(--green)}.primary{background:var(--green);border-color:var(--green);color:white;box-shadow:0 2px 4px #064d3920}.primary:hover{background:#075d50;color:white}.danger{color:#ae3535}.metrics,.split,.cards{display:grid;gap:18px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:22px}.split{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);align-items:start}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}.card,.metric{background:#fff;border:1px solid var(--line);border-radius:15px;min-width:0;box-shadow:0 2px 3px #15293b04}.card{margin-bottom:18px;overflow:hidden}.cards .card{margin:0}.metric{padding:18px;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;text-align:left;align-items:center}.metric strong{font-size:28px;line-height:1.1;letter-spacing:-.6px}.metric span{grid-column:1/-1;font-size:13px;color:#536678;font-weight:500}.tile,.ava{display:inline-grid;place-items:center;flex:none;width:41px;height:41px;border-radius:12px;background:#def5ed;color:#096d58}.tile svg{height:21px;width:21px}.ava{border-radius:50%;font-size:12px;font-weight:700;width:36px;height:36px}.blue{background:#e9f1fe!important;color:#345caa!important}.purple{background:#f1ebff!important;color:#7446ad!important}.gold{background:#fff2da!important;color:#945009!important}.red{background:#ffecec!important;color:#b33838!important}.head,.pad{padding:20px}.head{border-bottom:1px solid var(--line)}.link{color:var(--green);font-size:13px}.line{width:100%;justify-content:flex-start;padding:17px 20px;font-weight:400;border-bottom:1px solid #edf0f3;overflow-wrap:anywhere}.line:last-child{border:0}button.line:hover{background:#f7fbfa}.grow{flex:1;min-width:0}.line strong{font-weight:600}.line>svg:last-child{color:#8494a5;width:16px}.time{font-weight:600;font-size:13px;width:68px;flex:none}.pill{padding:4px 9px;font-size:11px;font-weight:650;border-radius:20px;color:#116b56;background:#def5ec;white-space:nowrap}.toolbar{justify-content:flex-start;flex-wrap:wrap;margin:0 0 16px;gap:9px}.pad .toolbar{margin:14px 0 0}.pad p{margin:9px 0}.empty{padding:26px;text-align:center;color:#617183}.tabs{display:flex;gap:8px;overflow:auto;margin:0 0 18px}.tabs button{padding:9px 13px;border-radius:9px;white-space:nowrap;color:#536678}.tabs .active{background:#d9eee9;color:#115e51}input,select,textarea{width:100%;min-width:0;max-width:100%;padding:11px;border-radius:8px;border:1px solid #c9d4de;background:white;font-weight:400;font-size:16px}label{display:block;font-size:13px;font-weight:600;margin:12px 0}label input,label select,label textarea{margin-top:4px}input[type=checkbox]{width:auto}.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.fields>*{min-width:0}dialog{border:0;width:min(550px,95vw);max-height:90dvh;padding:0;border-radius:16px;color:inherit;overflow:auto}dialog::backdrop,#veil{background:#10233270}dialog .head{position:sticky;top:0;background:white;z-index:1}dialog .head button,header button{min-height:40px;min-width:36px}dialog .pad{overflow-wrap:anywhere}.detail{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:14px}.detail b{text-align:right}.warn{padding:11px;background:#fff6df;color:#835118;border-radius:8px}#toast:not(:empty){position:fixed;bottom:18px;right:18px;background:#143c3d;color:white;padding:15px 22px;border-radius:10px;max-width:85vw;z-index:8}.mobile,#veil{display:none}#error{color:#af3232;font-weight:600}.num{font-size:24px;font-weight:700}.filter{margin-bottom:16px;max-width:490px}.card,.title{overflow-wrap:anywhere}
+@media(max-width:1120px){.split{grid-template-columns:1fr}.metrics{gap:10px}.metric{padding:14px;gap:10px}.metric span{font-size:12px}}
+@media(max-width:900px){aside{transform:translateX(-105%)}body.open aside{transform:none}body.open #veil{display:block;position:fixed;inset:0;z-index:4}main{margin:0}.mobile{display:inline-flex}header{height:60px;gap:8px}}
+@media(max-width:650px){.metrics{grid-template-columns:1fr 1fr}.fields{grid-template-columns:1fr}.title{margin-bottom:16px}h1{font-size:25px}.line{padding:14px 12px;gap:9px;flex-wrap:wrap}.line .grow{min-width:115px}.head,.pad{padding:16px}.time{width:60px;font-size:12px}.line .ava{display:none}.line>svg:last-child{display:none}.line .pill{margin-left:auto}.search span{display:none}.tile{width:34px;height:34px}.btn{min-height:44px}.metric strong{font-size:24px}#page{padding-top:19px}.toolbar{gap:6px}.title p{font-size:13px}.tabs button{min-height:44px}.line small{font-size:12px}.preview{font-size:11px}.profile{padding-bottom:12px}}
+</style><body><!--ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+--><svg style="position:absolute;width:0;height:0"><symbol id="iWrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></symbol><symbol id="iLayoutDashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol><symbol id="iMessagesSquare" viewBox="0 0 24 24"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></symbol><symbol id="iCalendarDays" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></symbol><symbol id="iClipboardList" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol><symbol id="iPackage" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol><symbol id="iTruck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol><symbol id="iUsers" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></symbol><symbol id="iMegaphone" viewBox="0 0 24 24"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/></symbol><symbol id="iSettings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="iSearch" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="iPlus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="iBell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol><symbol id="iMenu" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol><symbol id="iChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="iArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol><symbol id="iArrowUpRight" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol><symbol id="iCheck" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="iX" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="iClock3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/></symbol><symbol id="iCircleAlert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol><symbol id="iShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="iCircleCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="iCalendarCheck" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></symbol><symbol id="iBoxes" viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></symbol><symbol id="iMail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol><symbol id="iPhone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></symbol><symbol id="iRotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol><symbol id="iArrowLeft" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol><symbol id="iDownload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol><symbol id="iUpload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol><symbol id="iPencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol><symbol id="iSend" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol><symbol id="iSmartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol><symbol id="iBatteryCharging" viewBox="0 0 24 24"><path d="m11 7-3 5h4l-3 5"/><path d="M14.856 6H16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.935"/><path d="M22 14v-4"/><path d="M5.14 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2.936"/></symbol><symbol id="iCable" viewBox="0 0 24 24"><path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z"/><path d="M17 21v-2"/><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10"/><path d="M21 21v-2"/><path d="M3 5V3"/><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z"/><path d="M7 5V3"/></symbol><symbol id="iTablet" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></symbol><symbol id="iListFilter" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol><symbol id="iCircleDollarSign" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></symbol><symbol id="iSparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol><symbol id="iUserRound" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol><symbol id="iPackageCheck" viewBox="0 0 24 24"><path d="M12 22V12"/><path d="m16 17 2 2 4-4"/><path d="M21 11.127V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.32-.753"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/></symbol><symbol id="iShoppingBag" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></symbol><symbol id="iMoreHorizontal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol><symbol id="iRefreshCw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol><symbol id="iTriangleAlert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol><symbol id="iInfo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol><symbol id="iInbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol><symbol id="iHeadphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol><symbol id="iCopy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="iPackageOpen" viewBox="0 0 24 24"><path d="M12 22v-9"/><path d="M15.17 2.21a1.67 1.67 0 0 1 1.63 0L21 4.57a1.93 1.93 0 0 1 0 3.36L8.82 14.79a1.655 1.655 0 0 1-1.64 0L3 12.43a1.93 1.93 0 0 1 0-3.36z"/><path d="M20 13v3.87a2.06 2.06 0 0 1-1.11 1.83l-6 3.08a1.93 1.93 0 0 1-1.78 0l-6-3.08A2.06 2.06 0 0 1 4 16.87V13"/><path d="M21 12.43a1.93 1.93 0 0 0 0-3.36L8.83 2.2a1.64 1.64 0 0 0-1.63 0L3 4.57a1.93 1.93 0 0 0 0 3.36l12.18 6.86a1.636 1.636 0 0 0 1.63 0z"/></symbol><symbol id="iHistory" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol><symbol id="iCalendarPlus" viewBox="0 0 24 24"><path d="M16 19h6"/><path d="M16 2v4"/><path d="M19 16v6"/><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"/><path d="M3 10h18"/><path d="M8 2v4"/></symbol></svg><aside></aside><div id="veil"></div><main><header></header><div id="page"></div></main><dialog></dialog><div role="status" id="toast"></div><script src="../repair-cloud/config.js"></script><script>'use strict';
+const StockData=(()=>{
+const fields='sku brand model part quality on_hand repair_cents cost_cents low_alert plp_sku ms_sku revision offer'.split(' ');
+const labels='SKU|Brand|Model|Part|Quality|On hand|Repair USD|Cost USD|Low alert|PLP SKU|MobileSentrix SKU|Revision|Offer'.split('|');
+const options={brand:['Apple','Samsung'],part:['Screen','Battery','Charging Port','Back Glass'],offer:['Review','Stock','Order','Disabled']};
+function grades(b,m,p){
+ if(b==='Samsung')return p==='Screen'?['Aftermarket Soft OLED','Original Quality']:p==='Back Glass'?[]:['Aftermarket','Original Quality','Other'];
+ if(/^ipad/i.test(m))return p==='Screen'?['Digitizer','LCD','Display Assembly']:[];
+ if(p==='Back Glass')return /^iPhone (14( Plus)?|1[56]( Plus| Pro( Max)?)?|16e|17(e| Pro( Max)?)?|18 Pro( Max)?|Air|Duo)$/.test(m)?['Non-laser']:[];
+ return p==='Screen'?['Aftermarket Soft OLED','Genuine Apple','Aftermarket LCD']:p==='Battery'?['Aftermarket','Genuine Apple']:['Aftermarket','Other'];
+}
+function values(r){return fields.map(k=>r[k]==null?'':k.endsWith('_cents')?(r[k]/100).toFixed(2):String(r[k]))}
+function validate(rows,items){
+ if(!rows.length||rows.length>500)throw Error('Use 1–500 rows.');
+ const seen=new Set(), variants=new Set();
+ return rows.map((row,i)=>{
+ const fail=s=>{throw Error('Item '+(i+1)+' • '+s)};
+ if(row.length!==fields.length)fail('Expected 13 columns.');
+ const r=Object.fromEntries(fields.map((k,j)=>[k,String(row[j]??'').trim()]));
+ if(!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(r.sku)||seen.has(r.sku))fail('Use a unique uppercase SKU.');
+ seen.add(r.sku);
+ if(!r.model||Object.values(r).some(v=>v.length>120||/^[=+@-]|[\r\n\t]/.test(v)))fail('Check model and text fields.');
+ for(const k in options)if(!options[k].includes(r[k]))fail(k);
+ if(!grades(r.brand,r.model,r.part).includes(r.quality))fail('Unsupported model, part or grade.');
+ if(r.part==='Screen'&&r.offer==='Stock'&&(r.brand==='Samsung'||r.quality==='Genuine Apple'))fail('Use Order for this screen.');
+ for(const k of ['on_hand','low_alert','revision']){
+ if(!/^\d+$/.test(r[k])||+r[k]>2147483647)fail(k+' requires a whole number.');
+ r[k]=Number(r[k])}
+ for(const k of ['repair_cents','cost_cents']){
+ if(r[k]&&!/^\d{1,6}(\.\d{1,2})?$/.test(r[k]))fail('Use USD with a decimal point.');
+ r[k]=r[k]?Math.round(Number(r[k])*100):null}
+ if(['Stock','Order'].includes(r.offer)&&!r.repair_cents)fail('Repair price required.');
+ const old=items.find(x=>x.sku===r.sku);
+ if(r.revision!==(old?.revision??0))fail('Revision mismatch. Refresh and export again.');
+ if(old&&['brand','model','part','quality'].some(k=>old[k]!==r[k]))fail('Use a new SKU for a different variant.');
+ if(r.on_hand<(old?.reserved??0))fail('Count below held quantity.');
+ const key=x=>JSON.stringify([x.brand,x.model.toLowerCase().replace(/ +/g,' '),x.part,x.quality]);
+ if(variants.has(key(r))||items.some(x=>x.sku!==r.sku&&key(x)===key(r)))fail('Duplicate variant.');
+ variants.add(key(r));return r;
+ });
+}
+function csv(text){
+ let row=[],out=[],s='',quoted=false;
+ text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')+'\n';
+ const sep=text.split('\n')[0].includes(';')?';':',';
+ for(let i=0;i<text.length;i++){
+ let c=text[i];
+ if(c==='"'){if(quoted&&text[i+1]==='"'){s+='"';i++}else quoted=!quoted}
+ else if(!quoted&&(c===sep||c==='\n')){row.push(s);s='';if(c==='\n'){if(row.some(Boolean))out.push(row);row=[]}}
+ else s+=c;
+ }
+ if(quoted)throw Error('Unclosed CSV quote.');
+ return out;
+}
+function sheet(rows){
+ if(JSON.stringify(rows.shift())!==JSON.stringify(labels))throw Error('Use the Inventory template with all 13 headers.');
+ return rows;
+}
+return {fields,labels,options,grades,values,validate,csv,sheet};
+})();
+if(typeof module!=='undefined')module.exports=StockData;
+
+;
+'use strict';
+// Read the single Inventory worksheet only. No macros, formulas or remote relationships.
+async function readInventoryWorkbook(file){
+ const invalid=()=>{throw Error('Use the original Inventory sheet, plain values only, up to 500 items.')};
+ const data=new Uint8Array(await file.arrayBuffer()), view=new DataView(data.buffer);
+ const u16=i=>view.getUint16(i,true), u32=i=>view.getUint32(i,true);
+ const decode=b=>new TextDecoder('utf-8',{fatal:true}).decode(b);
+ let end=data.length-22;
+ while(end>=0&&u32(end)!==0x06054b50)end--;
+ if(end<0||u16(end+10)>150)invalid();
+ let pos=u32(end+16),files=new Map();
+ for(let i=0;i<u16(end+10);i++){
+ if(u32(pos)!==0x02014b50)invalid();
+ const len=u16(pos+28),path=decode(data.slice(pos+46,pos+46+len));
+ if(files.has(path))invalid();
+ files.set(path,pos);pos+=46+len+u16(pos+30)+u16(pos+32);
+ }
+ async function xml(path){
+ const c=files.get(path);if(c===undefined||u32(c+24)>4000000)invalid();
+ const local=u32(c+42),start=local+30+u16(local+26)+u16(local+28);
+ let bytes=data.slice(start,start+u32(c+20));
+ if(u16(c+10)===8){
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+ bytes=new Uint8Array(u32(c+24));let at=0;
+ while(true){const {value,done}=await reader.read();if(done)break;
+ if(at+value.length>bytes.length){await reader.cancel();invalid()}
+ bytes.set(value,at);at+=value.length}
+ if(at!==bytes.length)invalid()
+ }else if(u16(c+10)!==0)invalid();
+ let crc=-1;
+ for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ if((~crc>>>0)!==u32(c+16))invalid();
+ const src=decode(bytes);if(/<!DOCTYPE|<!ENTITY/i.test(src))invalid();
+ const doc=new DOMParser().parseFromString(src,'application/xml');
+ if(doc.querySelector('parsererror'))invalid();return doc;
+ }
+ const book=await xml('xl/workbook.xml'),tab=book.querySelector('sheet[name="Inventory"]');
+ if(!tab)invalid();
+ const rels=await xml('xl/_rels/workbook.xml.rels');
+ const path=Array.from(rels.querySelectorAll('Relationship')).find(r=>r.getAttribute('Id')===tab.getAttribute('r:id'))?.getAttribute('Target');
+ if(!/^((\/)?xl\/)?worksheets\/sheet\d+\.xml$/.test(path))invalid();
+ const strings=files.has('xl/sharedStrings.xml')?Array.from((await xml('xl/sharedStrings.xml')).querySelectorAll('si'),s=>s.textContent):[];
+ const doc=await xml('xl/'+path.replace(/^\/?xl\//,''));
+ if(doc.querySelector('f'))invalid();
+ const rows=[];
+ for(const row of doc.querySelectorAll('sheetData row')){
+ const cells=Array(13).fill('');
+ for(const cell of row.querySelectorAll('c')){
+ const ref=cell.getAttribute('r'),type=cell.getAttribute('t')||'n';
+ let v=cell.querySelector('v')?.textContent??cell.querySelector('is')?.textContent??'';
+ if(!v)continue;
+ if(!/^[A-M]\d+$/.test(ref)||!['inlineStr','s','n','str'].includes(type))invalid();
+ if(type==='s')v=strings[Number(v)];
+ if(v==null)invalid();
+ cells[ref.charCodeAt(0)-65]=v;
+ }
+ if(cells.some(Boolean))rows.push(cells);
+ }
+ return rows;
+}
+
+;
+const models={"iPhone": ["iPhone Duo", "iPhone 18 Pro Max", "iPhone 18 Pro", "iPhone 17e", "iPhone 17 Pro Max", "iPhone 17 Pro", "iPhone 17", "iPhone Air", "iPhone 16e", "iPhone 16 Pro Max", "iPhone 16 Pro", "iPhone 16 Plus", "iPhone 16", "iPhone 15 Pro Max", "iPhone 15 Pro", "iPhone 15 Plus", "iPhone 15", "iPhone 14 Pro Max", "iPhone 14 Pro", "iPhone 14 Plus", "iPhone 14", "iPhone SE (3rd generation)", "iPhone 13 Pro Max", "iPhone 13 Pro", "iPhone 13", "iPhone 13 mini", "iPhone 12 Pro Max", "iPhone 12 Pro", "iPhone 12", "iPhone 12 mini", "iPhone SE (2nd generation)", "iPhone 11 Pro", "iPhone 11 Pro Max", "iPhone 11", "iPhone XS", "iPhone XS Max", "iPhone XR", "iPhone X", "iPhone 8", "iPhone 8 Plus", "iPhone 7", "iPhone 7 Plus", "iPhone SE (1st generation)", "iPhone 6s", "iPhone 6s Plus", "iPhone 6", "iPhone 6 Plus", "iPhone 5s", "iPhone 5c", "iPhone 5", "iPhone 4s", "iPhone 4", "iPhone 3GS", "iPhone 3G", "iPhone"], "Samsung": ["Galaxy S20", "Galaxy S20+", "Galaxy S20 Ultra", "Galaxy S20 FE", "Galaxy S21", "Galaxy S21+", "Galaxy S21 Ultra", "Galaxy S21 FE", "Galaxy S22", "Galaxy S22+", "Galaxy S22 Ultra", "Galaxy S23", "Galaxy S23+", "Galaxy S23 Ultra", "Galaxy S23 FE", "Galaxy S24", "Galaxy S24+", "Galaxy S24 Ultra", "Galaxy S24 FE", "Galaxy S25", "Galaxy S25+", "Galaxy S25 Ultra", "Galaxy S25 FE", "Galaxy S25 Edge", "Galaxy S26", "Galaxy S26+", "Galaxy S26 Ultra", "Galaxy S26 FE"], "iPad": ["iPad (6th generation)", "iPad (7th generation)", "iPad (8th generation)", "iPad (9th generation)", "iPad (10th generation)", "iPad (A16)"]}
+;
+const $=s=>document.querySelector(s), page=$('#page'), modal=$('dialog'),D=StockData;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=n=>n?'<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i'+n+'"/></svg>':'';
+const nav=['Dashboard','AI Assistant','Appointments','Repairs','Inventory','Orders','Customers','Marketing','Settings'],icons=['LayoutDashboard','MessagesSquare','CalendarDays','Wrench','Boxes','Truck','Users','Megaphone','Settings'];
+const money=x=>x==null?'Unpriced':'$'+(x/100).toFixed(2);
+
+const button=(title,act,ic='',cls='btn')=>`<button type="button" class="${cls}" data-do="${esc(act)}">${icon(ic)}${esc(title)}</button>`;
+const pill=(v,c='')=>`<span class="pill ${c}">${esc(v)}</span>`;
+const primary=(t,a,i)=>button(t,a,i,'btn primary');
+const row=(title,desc,act,lead='',last='')=>`<button class="line" data-do="${esc(act)}">${lead}<div class="grow"><strong>${esc(title)}</strong><small>${esc(desc)}</small></div>${last}${icon('ChevronRight')}</button>`;
+const tile=(i,c='')=>`<i class="tile ${c}">${icon(i)}</i>`;
+const empty=(msg='Nothing pending')=>'<div class="empty">'+esc(msg)+'</div>';
+const card=(title,html,more='',label='View all')=>`<section class="card"><div class="head"><h2>${esc(title)}</h2>${more?button(label,more,'ArrowUpRight','link'):''}</div>${html||empty()}</section>`;
+const detail=(a,b)=>'<div class="detail"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>';
+const toolbar=(...btn)=>'<div class="toolbar">'+btn.join('')+'</div>';
+const input=(l,k,v='',type='text',attr='required')=>`<label>${esc(l)}<input name="${k}" type="${type}" value="${esc(v)}" ${attr}></label>`;
+const select=(l,k,opts,v='')=>`<label>${esc(l)}<select required name="${k}">${opts.map(x=>{let [id,n]=Array.isArray(x)?x:[x,x];return '<option value="'+esc(id)+'" '+(id===v?'selected':'')+'>'+esc(n)+'</option>'}).join('')}</select></label>`;
+const tabs=names=>'<div class="tabs">'+names.map((n,i)=>button(n,'tab:'+i,'',i===tab?'active':'')).join('')+'</div>';
+
+const low=()=>s.parts.filter(p=>p.offer==='Stock'&&free(p)<=p.low_alert);
+const chatRow=(c,i)=>row(person(c.cid).name,c.topic+' · '+c.text.slice(0,62),'chat:'+s.chats.indexOf(c),'<span class="ava">'+initials(person(c.cid).name)+'</span>',pill(c.state,c.state==='Waiting'?'gold':'blue'));
+function flash(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3500)}
+function show(t,h){modal.innerHTML='<div class="head"><h2>'+esc(t)+'</h2>'+button('','close','X','')+'</div><div class="pad">'+h+'<p id="error" role="alert"></p></div>';modal.querySelector('[data-do=close]').ariaLabel='Close';if(!modal.open)modal.showModal();modal.scrollTop=0}
+function form(title,h,action,submit='Save'){show(title,'<form data-form="'+esc(action)+'">'+h+'<div class="toolbar"><button class="btn primary">'+esc(submit)+'</button>'+button('Cancel','close')+'</div></form>')}
+
+function stock(){
+ const q=$('.filter').value.toLowerCase();
+ $('#parts').innerHTML=s.parts.filter(p=>[true,low().includes(p),p.reserved,p.offer==='Order'][tab]&&D.values(p).join(' ').toLowerCase().includes(q)).map(p=>'<section class="card pad"><div class="head" style="padding:0 0 12px"><h3>'+esc(p.model)+'</h3>'+pill(p.offer,p.offer==='Stock'?'':'gold')+'</div><p>'+esc(p.part+' · '+p.quality)+'<small>'+esc(p.sku)+'</small></p>'+detail('On hand / held',p.on_hand+' / '+p.reserved)+detail('Free units',free(p))+detail('Repair price',money(p.repair_cents))+toolbar(button('Edit','part:'+p.sku,'Pencil'),button('Check quote','test:'+p.sku,'Sparkles'))+'</section>').join('')||empty('No matching parts');
+}
+function editor(sku){
+ const p=part(sku),v=D.values(p||{brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
+ form(p?'Edit part':'Add part','<div class="fields">'+D.fields.map((k,i)=>k==='revision'?'<input type="hidden" name="revision" value="'+v[i]+'">':D.options[k]?select(D.labels[i],k,D.options[k],v[i]):k==='quality'?select('Quality',k,[]):input(D.labels[i],k,v[i],'text',(i<6||i===8?'required ':'')+([5,6,7,8].includes(i)?'inputmode="decimal"':''))).join('')+'</div><p>Use exact model names, e.g. iPhone 14 Plus. Counts include reservations.</p>','part','Review');
+ const f=$('dialog form').elements;
+ function grades(){const choices=D.grades(f.brand.value,f.model.value.trim(),f.part.value);f.quality.replaceChildren(...choices.map(c=>new Option(c,c)));if(!choices.length)f.quality.add(new Option('Not offered',''))}
+ for(const k of ['brand','model','part'])f[k].oninput=grades;
+ grades();if(p){f.quality.value=p.quality;for(const k of D.fields.slice(0,5))f[k].disabled=true}
+}
+function preview(raw){
+ const incoming=D.validate(raw,s.parts),changes=[];
+ let html='';
+ for(const p of incoming){
+ const old=part(p.sku),prev=D.values(old||{}),v=D.values(p);
+ const diffs=v.map((x,i)=>x===prev[i]?'':detail(D.labels[i],(prev[i]||'—')+' → '+(x||'—'))).join('');
+ if(!diffs)continue;
+ changes.push(p);html+='<h3>'+esc(p.sku+' · '+p.model)+'</h3>'+diffs+'<br>';
+ }
+ need(changes.length,'No changes.');imported=changes;
+ show('Review '+changes.length+' parts','<p>Changes will be saved to live inventory. Existing holds are preserved. Omitted parts stay unchanged.</p>'+html+primary('Confirm & save live','apply','Check'))
+}
+function quote(p,topic){
+ if(topic==='Complaint / refund')return 'Please share your ticket number and a phone number or email address. The owner will contact you directly.';
+ if(topic==='Liquid damage')return 'We don’t offer liquid damage repair. Please contact a liquid damage specialist.';
+ if(topic==='Laser back glass'||p?.offer==='Disabled')return 'We don’t offer this repair.';
+ if(!p||p.offer==='Review'||!p.repair_cents)return 'The owner needs to confirm the repair option and price.';
+ const label=p.model+' · '+p.part+' · '+p.quality+' — '+money(p.repair_cents)+'. ';
+ if(p.offer==='Order'||free(p)<=0)return label+'The owner needs to confirm supplier availability and timing before booking.';
+ return label+'This part is currently available. Your appointment still needs approval.';
+}
+
+;
+'use strict';
+const need=(cond,msg)=>{if(!cond)throw Error(msg)};
+const free=p=>p.on_hand-p.reserved;
+const part=sku=>s.parts.find(p=>p.sku===sku);
+let s={parts:[]},tab=0,timer,imported=null,auth='',generation=0,busy=false,expiry,ready=false;
+const project='https://gdrwicmpzyyvztkjhuwv.supabase.co';
+const modelList=brand=>brand==='Samsung'?models.Samsung:models.iPhone.concat(models.iPad);
+const modelOK=p=>modelList(p.brand).includes(p.model);
+function header(){
+ $('aside').innerHTML='<div class="brand"><i>'+icon('Wrench')+'</i><div>Fix & Chill<small>OWNER WORKSPACE</small></div></div><div class="group">Live workspace</div><button class="sel" data-do="refresh">'+icon('Boxes')+'Inventory</button><a style="padding:14px" href="../repair-cloud/">Repair tracking ↗</a><a style="padding:14px" href="../admin/">Local admin ↗</a><div class="bottom"><a href="./" style="display:block;padding:16px 0">Back to sample preview</a></div>';
+ $('header').innerHTML='<button class="mobile" aria-label="Menu" data-do="menu">'+icon('Menu')+'</button><strong style="margin-right:auto">Fix & Chill</strong>'+pill('Live inventory')+(auth?button('Sign out','logout'):'');
+}
+function login(msg=''){
+ clearTimeout(expiry);generation++;auth='';ready=false;busy=false;tab=0;s.parts=[];imported=null;
+ modal.close();modal.replaceChildren();$('#toast').textContent='';header();
+ page.innerHTML='<section class="card pad" style="max-width:460px;margin:5vh auto"><h1>Owner sign in</h1><p>Use your online repair account. This workspace reads and edits real stock.</p><form data-form="login">'+input('Email','email','','email','autocomplete="username" required')+input('Password','password','','password','autocomplete="current-password" required')+'<button class="btn primary">Sign in</button></form><p id="feedback" role="alert">'+esc(msg)+'</p><a href="./">Return to the demo</a></section>'
+}
+function signout(){
+ const token=auth;login('Signed out.');
+ if(token)request('/auth/v1/logout?scope=local',{},token).catch(()=>{})
+}
+async function request(path,data,token){
+ need(window.FC_CLOUD?.projectUrl===project&&FC_CLOUD.publishableKey,'Configuration unavailable.');
+ const headers={'Content-Type':'application/json',apikey:FC_CLOUD.publishableKey};
+ if(token)headers.Authorization='Bearer '+token;
+ const result=await fetch(project+path,{method:'POST',body:JSON.stringify(data),headers,cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(20000)});
+ if(!result.ok){
+ if(token&&token===auth&&[401,403].includes(result.status))login('Owner access required. Sign in again.');
+ throw Error(token?'Check permissions or refresh stock and verify revisions.':'Sign-in failed. Check your online repair account.');
+ }
+ if(result.status!==204)return result.json()
+}
+async function fetchParts(id){
+ const rows=await request('/rest/v1/rpc/fc_inventory_list',{},auth);
+ need(generation===id&&Array.isArray(rows),'Please sign in again.');return rows
+}
+function render(){
+ header();
+ page.innerHTML='<div class="title"><div><h1>Inventory</h1><p>Live stock · Updated '+new Date().toLocaleTimeString()+'</p></div>'+primary('Add part','part','Plus')+'</div>'+
+ toolbar(button('Refresh','refresh','RefreshCw'),button('Import Excel / CSV','import','Upload'),button('Export CSV','export','Download'),'<a class="btn" href="inventory-template.xlsx" download>Excel template</a>')+
+ '<p id="feedback" role="alert"></p>'+tabs(['All parts ('+s.parts.length+')','Low stock ('+low().length+')','Reserved','Special order'])+'<input class="filter" aria-label="Filter inventory" placeholder="Filter model, SKU or part"><div class="cards" id="parts"></div>';
+ $('.filter').oninput=stock;stock();
+ if(!s.parts.length)$('#parts').innerHTML='<div class="card pad"><h2>No stock entered yet</h2><p>Add a part or download the blank template. For imports, fill in the Inventory sheet and use revision 0 for new SKUs.</p><p>Local repair tickets do not change these quantities automatically.</p></div>';
+}
+function review(raw){
+ for(const row of raw)need(modelOK({brand:row[1],model:row[2]}),'Check model and brand. Use the exact model shown in Add part.');
+ preview(raw);
+}
+function exportFile(){
+ const escapeCell=x=>'"'+x.replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const csv=[D.labels,...s.parts.map(D.values)].map(r=>r.map(escapeCell).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.download='FixChill-private-inventory.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function error(e){
+ const target=modal.open?$('#error'):$('#feedback');
+ if(target)target.textContent=e.message;else flash(e.message);
+}
+async function run(action){
+ if(busy)return;
+ const id=generation;busy=true;
+ try{await action(id)}catch(e){if(id===generation)error(e)}finally{if(id===generation)busy=false}
+}
+function stale(message){
+ ready=false;s.parts=[];imported=null;modal.close();modal.replaceChildren();
+ page.innerHTML='<div class="card pad"><h2>Refresh required</h2><p id="feedback" role="alert">'+esc(message)+'</p>'+button('Refresh stock','refresh','RefreshCw')+'</div>'
+}
+async function click(cmd,id){
+ const [a,b]=cmd.split(':');document.body.classList.remove('open');
+ if(a==='menu')return document.body.classList.add('open');
+ if(a==='close'){imported=null;modal.close();return}
+ if(!auth)return;
+ if(a==='refresh'){
+  try{s.parts=await fetchParts(id);ready=true;render()}catch(e){if(generation===id)stale(e.message)}return
+ }
+ if(!ready)return;
+ if(a==='tab'){tab=+b;return render()}
+ if(a==='part'){
+  editor(b);const f=$('dialog form').elements;
+  const list=nodeList(f.brand.value);modal.append(list);f.model.setAttribute('list','models');
+  f.brand.onchange=()=>{f.model.value='';$('#models').replaceWith(nodeList(f.brand.value));f.model.dispatchEvent(new Event('input'))};
+ }
+ if(a==='import')form('Import stock','<p>Up to 500 rows on the Inventory sheet or CSV. Use the exact model names. New rows use revision 0. Export current rows before editing. Blank optional values clear previous entries.</p><label>File<input name="file" type="file" accept=".xlsx,.csv" required></label>','import','Review');
+ if(a==='export')exportFile();
+ if(a==='apply'&&imported?.length){
+  const rows=imported;imported=null;modal.close();stale('Saving…');
+  try{
+   const count=await request('/rest/v1/rpc/fc_inventory_save',{rows_in:rows},auth);
+   need(count===rows.length&&id===generation,'Refresh required.');
+   s.parts=await fetchParts(id);ready=true;tab=0;render();flash('Saved '+count+' part(s) to Supabase.')
+  }catch(e){if(id===generation)stale('Save unconfirmed. Refresh before retrying. Check SKU, revisions and reserved counts.')}
+ }
+ if(a==='test'){
+ const parts=await fetchParts(id);s.parts=parts;render();
+ const p=part(b);show('Customer quote check','<p>Rule preview only · Nothing sent</p><h3>'+esc(quote(modelOK(p||{})?p:null,'Repair quote'))+'</h3>')
+ }
+}
+function nodeList(brand){
+ const el=document.createElement('datalist');el.id='models';
+ el.append(...modelList(brand).map(x=>new Option(x,x)));return el;
+}
+document.addEventListener('click',e=>{
+ const cmd=e.target.closest('[data-do]')?.dataset.do;
+ if(cmd==='logout')return signout();
+ if(cmd)run(id=>click(cmd,id))
+});
+document.addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target;
+ run(async id=>{
+ if(f.dataset.form==='login'){
+  const credentials=Object.fromEntries(new FormData(f));f.reset();$('#feedback').textContent='Checking owner access…';
+  const data=await request('/auth/v1/token?grant_type=password',credentials);
+  if(id!==generation)return;
+  auth=data.access_token;
+  try{
+   s.parts=await fetchParts(id);ready=true;
+   expiry=setTimeout(()=>login('Session ended. Sign in again.'),Math.max(1,Math.min(1800,data.expires_in||1800)-30)*1000);render()
+  }catch(e){if(generation===id)login('Unable to verify inventory access.')}
+ }else if(auth&&ready){
+  if(f.dataset.form==='part')review([D.fields.map(k=>f.elements[k].value)]);
+  else if(f.dataset.form==='import'){
+   const file=f.elements.file.files[0];need(file.size<=3000000,'Use a file under 3 MB.');
+   const rows=/\.xlsx$/i.test(file.name)?await readInventoryWorkbook(file):D.csv(await file.text());
+   if(generation===id&&modal.open&&f.isConnected)review(D.sheet(rows))
+  }
+ }
+ })
+});
+$('#veil').onclick=()=>document.body.classList.remove('open');
+window.addEventListener('pagehide',()=>login());
+login();
+</script></body></html>
