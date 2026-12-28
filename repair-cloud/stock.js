@@ -105,6 +105,27 @@ file.onchange=async()=>{
 $('#confirmStock').onclick=()=>{if(pending.length)load(pending)};
 $('#discard').onclick=$('#cancelEdit').onclick=cancel;
 $('#refreshStock').onclick=()=>load();
+let polling=false;
+function canSync(){
+ return panel.open&&!document.hidden&&!workspace.hidden&&!$('fieldset').disabled&&form.hidden&&!pending.length&&$('#review').hidden;
+}
+async function syncInventory(){
+ if(polling||!canSync())return;
+ const id=epoch;
+ polling=true;
+ try{
+  const latest=await rpc('list',{},id);
+  if(id!==epoch||!canSync())return;
+  if(!Array.isArray(latest))throw Error();
+  if(JSON.stringify(latest)!==JSON.stringify(items)){items=latest;render()}
+  note('Cloud stock checked at '+new Date().toLocaleTimeString());
+ }catch{
+  if(id===epoch&&canSync())note('Cloud sync failed. Stock may be outdated. Refresh before editing.');
+ }finally{polling=false}
+}
+setInterval(syncInventory,30000);
+document.addEventListener('visibilitychange',syncInventory);
+document.addEventListener('fc-stock-changed',syncInventory);
 $('#addStock').onclick=()=>edit();
 low.onchange=search.oninput=render;
 $('#exportStock').onclick=()=>{

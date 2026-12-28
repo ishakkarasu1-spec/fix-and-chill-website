@@ -14,6 +14,8 @@
 .fc-main .fc-section.fc-stack.active{display:grid}
 .fc-nav .stock-link{display:block;background:#fff;color:#174447;font-weight:700;border-radius:10px;padding:13px 12px;text-decoration:none}
 .fc-nav .stock-link:hover{background:#def5ee}
+.fc-nav details summary{cursor:pointer;padding:12px;color:white}
+.fc-nav details button{display:block;width:100%}
 .fc-main .fc-actions summary{cursor:pointer;padding:10px}
 .fc-main .fc-stack>*{min-width:0}
 @media(max-width:700px){.fc-main .fc-actions{display:flex;flex-wrap:wrap;gap:10px}.fc-main{min-width:0}}
@@ -40,26 +42,33 @@
       </div>
       <nav class="fc-nav" aria-label="Admin sections">
         <button type="button" class="active" data-section="dashboard">Dashboard</button>
-        <button type="button" data-section="customers">Customers</button>
-        <button type="button" data-section="tickets">Repair Tickets</button>
-        <button type="button" data-section="parts-waiting">Parts Waiting</button>
+        <a class="stock-link" href="../repair-cloud/index.html#customers">Customers</a>
+        <a class="stock-link" href="../repair-cloud/index.html#appointments">Appointments</a>
+        <a class="stock-link" href="../repair-cloud/index.html#repairs">Repair Tickets</a>
+        <a class="stock-link" href="../repair-cloud/index.html#stock">Inventory</a>
+        <a class="stock-link" href="../repair-cloud/index.html#waiting">Parts Waiting</a>
+        <details><summary>Browser records &amp; tools</summary>
+        <button type="button" data-section="customers">Local customers</button>
+        <button type="button" data-section="tickets">Local tickets</button>
+        <button type="button" data-section="inventory">Local inventory</button>
+        <button type="button" data-section="parts-waiting">Local parts waiting</button>
         <button type="button" data-section="orders">Part Orders</button>
-        <a class="stock-link" href="../repair-cloud/index.html#stock">Cloud Inventory</a>
-        <button type="button" data-section="inventory">Local Inventory</button>
         <button type="button" data-section="chat-inbox">Chat Inbox <span id="chat-nav-badge" class="fc-nav-badge" hidden>0</span></button>
         <button type="button" data-section="campaigns">Campaigns</button>
         <button type="button" data-section="search">Search</button>
+        <a class="stock-link" href="../repair-cloud/index.html#import">Review ticket imports</a>
+        </details>
       </nav>
       <button type="button" class="fc-logout">Log Out</button>
     </aside>
 
     <main class="fc-main">
+      <p class="fc-muted">Dashboard counts and browser tools use local records. Open Inventory or Repair Tickets for current cloud data.</p>
       <div class="fc-topline">
         <h1>Fix & Chill Admin</h1>
         <div class="fc-actions">
-          <a href="../repair-cloud/">Online repair updates</a>
           <a href="../track-repair/" target="_blank" rel="noopener noreferrer">Open tracking page</a>
-          <button id="download-local-backup" class="fc-btn" type="button">Download local backup</button>
+          <button id="download-local-backup" class="fc-btn" type="button">Back up browser records</button>
           <span id="backup-status" role="status" aria-live="polite"></span>
           <details><summary>Test tools</summary><p>Test data can replace local records. Back up first.</p><button id="seed-workflow" class="fc-btn accent" type="button">Create Test Workflow</button></details>
         </div>

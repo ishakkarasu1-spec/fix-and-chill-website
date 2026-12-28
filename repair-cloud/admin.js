@@ -4,6 +4,142 @@ const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
 const statuses=['Booked','Item Ordered','Item Received','Waiting for Part','Device Received','In Repair','Ready for Pickup','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
+const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
+const queue=document.createElement('section')
+booking.before(queue)
+let fetchingQueue=false
+async function pendingRequests(){
+ if(fetchingQueue||booking.hidden||document.hidden||$('#workspace').hidden||queue.querySelector('input:focus, input[data-draft]'))return
+ const version=sessionVersion
+ fetchingQueue=true
+ try{
+  const list=await api('/rest/v1/rpc/fc_queue_action','POST',{op:'list',payload:{}})
+  if(version!==sessionVersion)return
+  if(queue.querySelector('input:focus, input[data-draft]'))return
+  queue.replaceChildren()
+  const heading=document.createElement('h3')
+  heading.textContent='Pending appointments · '+list.length
+  queue.append(heading)
+  for(const entry of list){
+   const card=document.createElement('article'),description=document.createElement('p')
+   description.textContent=[entry.customer,entry.phone,new Date(entry.slot).toLocaleString(),entry.model,entry.part,entry.quality,entry.sku,'$'+(entry.cents/100).toFixed(2)].join(' · ')
+   card.append(description)
+   if(!entry.available)card.append('Check stock, price or time before approval. ')
+   const proposed=entry.state==='Proposed'
+   const when=document.createElement('input')
+   when.type='datetime-local'
+   when.oninput=()=>{if(when.value)when.dataset.draft='yes';else delete when.dataset.draft}
+   if(proposed)card.append('Waiting for customer · '+new Date(entry.proposed_slot).toLocaleString())
+   else card.append('Alternative time · '+Intl.DateTimeFormat().resolvedOptions().timeZone,when)
+   for(const op of proposed?['reject']:['approve','reject','propose']){
+    const btn=document.createElement('button')
+    btn.textContent=op==='approve'?'Approve & reserve':op==='propose'?'Propose time':'Reject'
+    btn.disabled=op==='approve'&&!entry.available
+    btn.onclick=async()=>{
+     const alt=new Date(when.value)
+     if(op==='propose'&&!(alt>Date.now()))return alert('Choose a future time.')
+     if(!confirm(btn.textContent+(op==='propose'?' '+alt.toLocaleString():'')+' — '+description.textContent+'?'))return
+     delete when.dataset.draft
+     when.disabled=true
+     card.querySelectorAll('button').forEach(b=>b.disabled=true)
+     try{
+      await api('/rest/v1/rpc/fc_queue_action','POST',{op,payload:{id:entry.id,revision:entry.revision,proposal:op==='propose'?alt.toISOString():null}})
+      if(version!==sessionVersion)return
+      document.dispatchEvent(new Event('fc-stock-changed'))
+      await refresh()
+      note('Request processed. Contact the customer to confirm the outcome.')
+     }catch{note('Decision unconfirmed. Check the ticket and inventory before retrying.')}
+     finally{pendingRequests()}
+    }
+    card.append(btn)
+   }
+   queue.append(card)
+  }
+ }catch{if(version===sessionVersion)queue.textContent='Pending requests unavailable. Refresh records.'}
+ finally{fetchingQueue=false}
+}
+setInterval(pendingRequests,30000)
+document.addEventListener('visibilitychange',pendingRequests)
+let requestId=null,sessionVersion=0
+$('#zone').textContent=Intl.DateTimeFormat().resolvedOptions().timeZone
+function resetApproval(){
+ fields.customerOK.checked=fields.ownerOK.checked=false
+ requestId=null
+}
+booking.oninput=e=>{
+ if(e.target.type!=='checkbox'){resetApproval();feedback.textContent=''}
+}
+$('#get-parts').onclick=e=>busy(e.target,async()=>{
+ const version=sessionVersion
+ resetApproval()
+ fields.sku.length=1
+ const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ if(version!==sessionVersion)return
+ for(const i of items.filter(i=>i.offer==='Stock'&&i.on_hand>i.reserved&&i.repair_cents>0)){
+  const opt=new Option([i.model,i.part,i.quality,i.sku,'$'+(i.repair_cents/100).toFixed(2)].join(' · '),i.sku)
+  opt.dataset.rev=i.revision
+  fields.sku.add(opt)
+ }
+ feedback.textContent=fields.sku.length===1?'No stocked parts available. Add parts in Inventory first.':'Select the exact part and confirm both approvals.'
+})
+booking.onsubmit=async e=>{
+ e.preventDefault()
+ const version=sessionVersion
+ const time=new Date(fields.slot.value)
+ if(!(time>Date.now())||!fields.customer.value.trim()||!/^\d{7,15}$/.test(fields.phone.value.replace(/\D/g,''))){
+  feedback.textContent='Enter a name, phone number and future appointment.';return
+ }
+ if(!booking.reportValidity()||booking.querySelector('[type=submit]').disabled)return
+ requestId??=crypto.randomUUID()
+ const body={req:requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
+ const controls=Array.from(fields)
+ controls.forEach(n=>n.disabled=true)
+ feedback.textContent='Saving ticket and reservation…'
+ try{
+  const id=await api('/rest/v1/rpc/fc_book_repair','POST',body)
+  if(version!==sessionVersion)return
+  if(!id)throw Error()
+  booking.reset();fields.sku.length=1;resetApproval()
+  feedback.textContent='Booked and reserved. Refresh records to see the ticket.'
+  document.dispatchEvent(new Event('fc-stock-changed'))
+  try{await refresh();if(version===sessionVersion)feedback.textContent='Booked and reserved · '+(rows.find(r=>r.id===id)?.ticket_number||'Saved online')}catch{}
+ }catch{
+  if(version===sessionVersion)feedback.textContent='Save unconfirmed. Check saved records before changing anything. Retrying unchanged uses the same request ID.'
+ }finally{controls.forEach(n=>n.disabled=false)}
+}
+function cloudView(){
+ const key=location.hash.slice(1)
+ const title=new Map([['customers','Customers on repair tickets'],['appointments','Appointments'],['waiting','Parts waiting']]).get(key)
+ const out=$('#cloud-results')
+ out.replaceChildren()
+ $('#cloud-view').hidden=!title
+ booking.hidden=key!=='appointments'
+ if(!booking.hidden)pendingRequests()
+ if(!title)return
+ $('#cloud-heading').textContent=title
+ $('#cloud-info').textContent='From saved cloud tickets · Select a record to edit it.'
+ const entries=rows.filter(r=>key==='customers'?r.private_data?.customer_name:key==='waiting'?['Waiting for Part','Item Ordered'].includes(r.status):r.private_data?.appointment)
+ if(key==='appointments')entries.sort((a,b)=>Date.parse(a.private_data.appointment)-Date.parse(b.private_data.appointment))
+ for(const r of entries){
+  const d=r.private_data||{},b=document.createElement('button')
+  b.type='button';b.className='secondary'
+  b.textContent=[key==='appointments'&&new Date(d.appointment).toLocaleString(),d.customer_name,d.customer_phone,r.ticket_number,r.device,r.status].filter(Boolean).join(' · ')
+  b.onclick=()=>edit(r)
+  out.append(b,document.createElement('br'))
+ }
+ if(!entries.length)out.textContent='No matching cloud tickets.'
+}
+function route(){
+ if($('#workspace').hidden){
+  sessionVersion++;queue.replaceChildren();booking.reset();fields.sku.length=1;resetApproval();feedback.textContent=''
+  $('#cloud-results').replaceChildren();$('#local-tickets').replaceChildren();localTickets=[];return
+ }
+ cloudView()
+ if(location.hash==='#import'){$('#legacy-import').open=true;$('#legacy-import').scrollIntoView()}
+ if(location.hash==='#repairs')$('#ticket-search').scrollIntoView()
+}
+new MutationObserver(route).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
+window.addEventListener('hashchange',route)
 function resetShare(){linkTicket='';$('#recipient-email').value='';$('#email-customer').hidden=true;$('#email-customer').removeAttribute('href');$('#customer-code').value='';$('#customer-message').value='';}
 function updateEmail(){
  const input=$('#recipient-email'),email=input.value.trim(),link=$('#tracking-link').value,button=$('#email-customer');
@@ -37,9 +173,59 @@ $('#logout').addEventListener('click',()=>{const token=accessToken;lock();note('
 function edit(r){clear();editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
 async function refresh(){
  rows=await api('/rest/v1/fc_repair_tickets?select=id,source_id,ticket_number,device,status,estimated_completion,public_message,tracking_enabled,tracking_expires_at,updated_at,private_data&order=updated_at.desc');
- renderTickets();
+ renderTickets();cloudView();
 }
 $('#ticket-search').addEventListener('input',renderTickets);
+function ticketParts(card,r){
+ const add=(parent,tag,text)=>{
+  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
+ }
+ const button=(parent,label,fn)=>{const b=add(parent,'button',label);b.type='button';b.onclick=fn}
+ const panel=add(card,'details','')
+ add(panel,'summary','Parts & approval')
+ const body=add(panel,'div','')
+ let busy=false
+ async function update(op='list',part={}){
+  if(busy)return
+  if(op!=='list'){
+   const label={hold:'Customer approved this repair. Reserve one',release:'Release one unused',use:'Mark installed and deduct one'}[op]
+   if(!confirm(label+' '+part.sku+' for '+r.ticket_number+'?'))return
+  }
+  busy=true
+  body.replaceChildren()
+  add(body,'p','Checking cloud stock…')
+  try{
+   const lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op,s:part.sku??null,h:op==='hold'?crypto.randomUUID():part.hold??null,rev:part.revision??null,approved:op==='hold'})
+   if(op!=='list')document.dispatchEvent(new Event('fc-stock-changed'))
+   const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+   body.replaceChildren()
+   for(const line of lines){
+    const row=add(body,'p',line.sku+' · '+line.state+' ')
+    if(line.state==='held'){
+     button(row,'Release',()=>update('release',line))
+     button(row,'Mark installed',()=>update('use',line))
+    }
+   }
+   if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
+   const choices=items.filter(i=>i.offer==='Stock'&&i.on_hand>i.reserved&&!lines.some(l=>l.sku===i.sku&&l.state!=='released'))
+   if(!choices.length){add(body,'p','No other parts available to reserve.');return}
+   const select=add(body,'select','')
+   select.setAttribute('aria-label','Available part')
+   select.style.maxWidth='100%'
+   select.add(new Option('Choose the exact part',''))
+   choices.forEach(i=>select.add(new Option([i.model,i.part,i.quality,i.sku].join(' · '),i.sku)))
+   button(body,'Confirm approval & reserve',()=>{
+    const item=choices.find(i=>i.sku===select.value)
+    if(item)update('hold',item)
+    else select.focus()
+   })
+  }catch{
+   body.replaceChildren()
+   add(body,'p','Stock status unconfirmed. Reload the assignment before retrying.')
+  }finally{busy=false;button(body,'Reload parts',()=>update())}
+ }
+ panel.ontoggle=()=>{if(panel.open)update()}
+}
 function renderTickets(){
  const query=$('#ticket-search').value.trim().toLocaleLowerCase(),digits=query.replace(/\D/g,'');
  const matches=rows.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
@@ -55,7 +241,7 @@ function renderTickets(){
   const link=new URL('https://fixandchillphonerepair.com/t/');link.hash=FC_FORMAT.shortToken(token);$('#tracking-link').value=link.href;$('#customer-code').value=FC_FORMAT.shortToken(token);$('#customer-message').value='Fix & Chill — Repair '+r.ticket_number+'\nView your repair status: '+link.href+'\nKeep this link private. Questions? Call (302) 727-3842.';linkTicket=r.ticket_number;$('#recipient-email').value=r.private_data?.customer_email||'';updateEmail();$('#links').hidden=false;note('Private tracking link created. Copy it for the customer; the previous link no longer works.');await refresh();$('#links').scrollIntoView({behavior:'smooth'});
  }],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number);} ]]){
  const b=document.createElement('button');b.textContent=label;b.className='secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
- }$('#tickets').append(card);
+ }ticketParts(card,r);$('#tickets').append(card);
  });
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
@@ -64,9 +250,29 @@ form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>
  });});
 function loadLocal(){
  const list=$('#local-tickets');list.replaceChildren(new Option('Choose a ticket',''));localTickets=[];
- try{const data=JSON.parse(localStorage.getItem('fixChillRepairManager.v1')||'{}');localTickets=Array.isArray(data.tickets)?data.tickets:[];localTickets.forEach((t,i)=>list.add(new Option(t.ticketNumber+' — '+(t.deviceModel||''),String(i))));}catch(_){note('Local records could not be read. Online records are available.');}
+ try{
+  const data=JSON.parse(localStorage.getItem('fixChillRepairManager.v1')||'{}')
+  localTickets=Array.isArray(data.tickets)?data.tickets:[]
+  localTickets.forEach((t,i)=>{
+   const online=rows.some(r=>(t.id&&r.source_id===t.id)||r.ticket_number===t.ticketNumber)
+   list.add(new Option((online?'Online match · ':'Review · ')+t.ticketNumber+' — '+(t.deviceModel||''),String(i)))
+  })
+ }catch(_){note('Local records could not be read. Online records are available.')}
 }
-$('#load-local').addEventListener('click',()=>{const index=$('#local-tickets').value;if(index===''){note('Choose a local ticket first.');return;}const t=localTickets[Number(index)],existing=rows.find(r=>r.source_id===t.id||r.ticket_number===t.ticketNumber);if(existing){edit(existing);note('This ticket is already online. Editing its current online version.');return;}clear();sourceId=t.id||null;form.elements.ticket_number.value=t.ticketNumber||'';form.elements.device.value=[t.deviceBrand,t.deviceModel].filter(Boolean).join(' ');form.elements.status.value=statuses.includes(t.status)?t.status:'Booked';form.elements.estimated_completion.value=t.estimatedCompletion||'';form.elements.public_message.value=t.publicMessage||'';note('Local ticket loaded. Review and Save to publish these fields online.');});
+$('#load-local').addEventListener('click',()=>{
+ const index=$('#local-tickets').value
+ if(index===''){note('Choose a local ticket first.');return}
+ const t=localTickets[Number(index)],existing=rows.find(r=>(t.id&&r.source_id===t.id)||r.ticket_number===t.ticketNumber)
+ if(existing){edit(existing);note('Already online. Review the current cloud record.');return}
+ clear();sourceId=t.id||null
+ const f=form.elements
+ f.ticket_number.value=t.ticketNumber||''
+ f.device.value=[t.deviceBrand,t.deviceModel].filter(Boolean).join(' ')
+ f.status.value=statuses.includes(t.status)?t.status:'Booked'
+ f.estimated_completion.value=t.estimatedCompletion||''
+ f.public_message.value=t.publicMessage||''
+ form.scrollIntoView();note('Review the local ticket and add contact details before saving online.')
+})
 $('#reload').addEventListener('click',e=>busy(e.target,async()=>{await refresh();loadLocal();note('Records refreshed.');}));$('#new-ticket').addEventListener('click',clear);
 $('#copy-link').addEventListener('click',e=>busy(e.target,async()=>{try{await navigator.clipboard.writeText($('#tracking-link').value);note('Tracking link copied.');}catch(_){$('#tracking-link').select();note('Select and copy the link manually.');}}));
 $('#copy-customer-message').addEventListener('click',e=>busy(e.target,async()=>{try{await navigator.clipboard.writeText($('#customer-message').value);note('Customer message copied. Send it by text or email.');}catch(_){$('#customer-message').select();note('Select and copy the message manually.');}}));
