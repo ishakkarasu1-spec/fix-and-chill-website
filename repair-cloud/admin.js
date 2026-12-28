@@ -4,6 +4,51 @@ const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
 const statuses=['Booked','Item Ordered','Item Received','Waiting for Part','Device Received','In Repair','Ready for Pickup','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
+const assistant=document.createElement('section')
+assistant.hidden=true
+assistant.innerHTML='<h2>AI Assistant · Owner preview</h2><p role="status"></p><form><label>Test message<input required maxlength="500" placeholder="My iPhone 15 Pro rings but the screen is black"></label><small>Use fictional messages only. Sending uses OpenAI credit. No booking or stock change.</small><br><button disabled>Send test</button></form><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'
+$('#reload').after(assistant)
+const aiStatus=assistant.querySelector('p'),aiSend=assistant.querySelector('button'),aiInput=assistant.querySelector('input'),aiAnswer=assistant.querySelector('pre')
+let assistantEpoch=0
+async function callAssistant(body){
+ const token=await FC_SESSION.access()
+ if(!token)throw Error('Sign in again.')
+ const response=await fetch(cfg.projectUrl+'/functions/v1/owner-repair-assistant',{method:'POST',headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(35000),cache:'no-store'})
+ if(!response.ok)throw Error('Cloud assistant HTTP '+response.status+'. Check owner access, inventory and API settings.')
+ return response.json()
+}
+async function showAssistant(){
+ const epoch=++assistantEpoch
+ assistant.hidden=$('#workspace').hidden||location.hash!=='#assistant'
+ aiInput.value=aiStatus.textContent=aiAnswer.textContent=''
+ aiSend.disabled=true
+ if(assistant.hidden)return
+ assistant.scrollIntoView()
+ aiStatus.textContent='Checking cloud configuration…'
+ try{
+  const result=await callAssistant({action:'check'})
+  if(epoch!==assistantEpoch)return
+  aiSend.disabled=!result.keyConfigured
+  aiStatus.textContent=result.keyConfigured?'Cloud inventory connected · Key configured · OpenAI response not tested yet':'Add OPENAI_API_KEY in Supabase Secrets, then reload.'
+ }catch(e){if(epoch===assistantEpoch)aiStatus.textContent=e.message}
+}
+assistant.querySelector('form').onsubmit=async e=>{
+ e.preventDefault()
+ if(aiSend.disabled||!aiInput.value.trim())return
+ const epoch=assistantEpoch
+ aiSend.disabled=true
+ aiStatus.textContent='Waiting for the cloud assistant…'
+ aiAnswer.textContent=''
+ try{
+  const result=await callAssistant({messages:[aiInput.value.trim()]})
+  if(epoch!==assistantEpoch)return
+  aiAnswer.textContent=result.text
+  aiStatus.textContent='Cloud assistant replied.'
+ }catch(e){if(epoch===assistantEpoch)aiStatus.textContent=e.message}
+ finally{if(epoch===assistantEpoch)aiSend.disabled=false}
+}
+new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
+window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
 const queue=document.createElement('section')
 booking.before(queue)
