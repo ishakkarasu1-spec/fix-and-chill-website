@@ -6,7 +6,7 @@ const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=nu
 function note(s){$('#notice').textContent=s;}
 const assistant=document.createElement('section')
 assistant.hidden=true
-assistant.innerHTML='<h2>AI Assistant · Owner preview</h2><p role="status"></p><form><label>Test message<input required maxlength="500" placeholder="My iPhone 15 Pro rings but the screen is black"></label><small>Use fictional messages only. Sending uses OpenAI credit. No booking or stock change.</small><br><button disabled>Send test</button></form><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'
+assistant.innerHTML='<h2>AI Assistant · Technician preview</h2><p role="status"></p><form><label>Test message<input required maxlength="500" placeholder="My iPhone 15 Pro rings but the screen is black"></label><small>Use fictional messages only. Sending uses OpenAI credit. No booking or stock change.</small><br><button disabled>Send test</button></form><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'
 $('#reload').after(assistant)
 const aiStatus=assistant.querySelector('p'),aiSend=assistant.querySelector('button'),aiInput=assistant.querySelector('input'),aiAnswer=assistant.querySelector('pre')
 let assistantEpoch=0
