@@ -1,0 +1,48 @@
+(()=>{
+const w=document.querySelector('#workspace'),panel=document.createElement('section')
+panel.hidden=true
+panel.innerHTML='<h2>Technician inbox</h2><a href="#appointments">Review appointment requests</a><p role="status"></p><select aria-label="Conversations" style="max-width:100%"></select><div style="max-height:45vh;overflow:auto;overflow-wrap:anywhere"></div><form><button type="button" value="take">Take over</button> <button type="button" value="resume">Resume AI</button><input required maxlength="1000" placeholder="Technician reply" aria-label="Technician reply"><button>Reply</button></form>'
+w.prepend(panel)
+const list=panel.querySelector('select'),log=panel.querySelector('div'),form=panel.querySelector('form'),note=panel.querySelector('p'),input=form.querySelector('input')
+let busy=false,epoch=0
+async function rpc(op,p={}){
+ const token=await FC_SESSION.access()
+ if(!token)throw Error()
+ const r=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_dialog',{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,p}),signal:AbortSignal.timeout(12000)})
+ if(!r.ok)throw Error()
+ return r.json()
+}
+async function update(op='list'){
+ if(panel.hidden||busy)return
+ const n=epoch,id=list.value
+ busy=true;list.disabled=true
+ try{
+ if(op!=='list'){
+ await rpc(op,{id,text:input.value})
+ if(op==='reply')input.value=''
+ }
+ const rows=await rpc('list')
+ if(n!==epoch)return
+ list.replaceChildren(...rows.map(x=>new Option(x.mode+' · '+x.id.slice(0,8)+' · '+x.last.slice(0,55),x.id)))
+ if(rows.some(x=>x.id===id))list.value=id
+ form.hidden=!list.value
+ if(!list.value){note.textContent='No conversations';log.replaceChildren();return}
+ const d=await rpc('read',{id:list.value})
+ if(n!==epoch)return
+ note.textContent=d.mode+' · '+(d.state||'No appointment')
+ const bottom=log.scrollHeight-log.scrollTop-log.clientHeight<30
+ log.replaceChildren(...d.messages.map(x=>{const el=document.createElement('p');el.textContent=x.by+' · '+x.text;return el}))
+ if(bottom)log.scrollTop=log.scrollHeight
+ }catch{note.textContent='Could not sync. Check your session and refresh before retrying.'}
+ finally{list.disabled=false;busy=false}
+}
+function route(){
+ epoch++;panel.hidden=w.hidden||location.hash!=='#inbox'
+ if(panel.hidden){list.replaceChildren();log.replaceChildren();input.value='';note.textContent=''}else update()
+}
+list.onchange=()=>{input.value='';log.replaceChildren();update()}
+form.onsubmit=e=>{e.preventDefault();update('reply')}
+for(const b of form.querySelectorAll('[type=button]'))b.onclick=()=>update(b.value)
+new MutationObserver(route).observe(w,{attributes:true,attributeFilter:['hidden']})
+addEventListener('hashchange',route);route();setInterval(()=>{if(!document.hidden)update()},7000)
+})()
