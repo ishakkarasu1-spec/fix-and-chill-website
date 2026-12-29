@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="../repair-cloud/common.css"><script defer src="../repair-cloud/config.js"></script><title>Repair Updates Admin | Fix & Chill</title><script defer src="tracking-format.js?v=3"></script><script defer src="session.js?v=3"></script><script defer src="admin.js?v=assistant-4"></script><link rel="stylesheet" href="stock.css"><script defer src="stock-data.js"></script><script defer src="stock-xlsx.js"></script><script defer src="stock.js?v=appointments-2"></script><script defer src="inbox.js"></script><script defer src="contacts.js"></script></head><body><main><header><a href="../index.html"><img src="../assets/img/fixchill-logo-2026.png" alt="Fix & Chill"></a><a href="../index.html">Back to website</a></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="../repair-cloud/common.css"><script defer src="../repair-cloud/config.js"></script><title>Repair Updates Admin | Fix & Chill</title><script defer src="tracking-format.js?v=3"></script><script defer src="session.js?v=3"></script><script defer src="admin.js?v=calendar-1"></script><link rel="stylesheet" href="stock.css"><script defer src="stock-data.js"></script><script defer src="stock-xlsx.js"></script><script defer src="stock.js?v=appointments-2"></script><script defer src="inbox.js"></script><script defer src="contacts.js"></script></head><body><main><header><a href="../index.html"><img src="../assets/img/fixchill-logo-2026.png" alt="Fix & Chill"></a><a href="../index.html">Back to website</a></header>
 <h1>Repair updates admin</h1><p>Create customer repair records and update their tracking status online.</p>
 <section id="login"><h2>Owner sign in</h2><form id="login-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><label class="check-row"><input id="stay-signed-in" type="checkbox">Stay signed in on this device</label><p class="muted">Use this option only on your own device. Your password is not saved.</p><button>Sign in</button></form></section>
 <p id="notice" role="status" aria-live="polite"></p>
@@ -6,12 +6,20 @@
 <a href="../admin/">Back to admin</a>
 <section id="cloud-view" hidden><h2 id="cloud-heading"></h2>
 <p id="cloud-info"></p><div id="cloud-results"></div>
+<section id="visits" hidden><h2>Appointments · One technician</h2><p>Eastern time · Mon–Sat 9:30 AM–5 PM · Sun 9:30 AM–3 PM. Repairs must finish by closing.</p><div id="day"></div>
+<details><summary>Block time only · NO part reserved</summary><p>Blocks time for travel and repair. No stock reservation. For a stocked repair use the form below instead.</p>
+<form id="manual"><label>Name<input name="customer" required maxlength="120"></label><label>Phone<input name="phone" required type="tel" maxlength="30"></label>
+<label>Service address including town<input name="address" required minlength="3" maxlength="250"></label>
+<label>Repair<select name="job"><option>iPhone screen</option><option>iPhone back glass</option><option>iPad screen</option><option>iPhone or Samsung battery</option><option>Charging port</option><option>Other</option></select></label>
+<label>Repair minutes<input name="minutes" type="number" required min="1" max="480" value="35"></label>
+<label>Start · device local time<input type="datetime-local" required name="slot"></label>
+<button>Check travel &amp; save</button></form><p id="manual-info" role="status"></p></details><small>Town estimates from OSRM / © OpenStreetMap contributors. No live traffic. Verify both drives.</small></section>
 <form id="approved-booking" hidden>
-<h3>Book an approved repair</h3>
-<p>Choose a stocked part. Saving creates a repair ticket and reserves one part. No customer message is sent.</p>
+<h3>Add manual appointment · Reserve a part</h3>
+<p>Choose a stocked part. The last reserved unit is no longer offered to other customers. Saving creates a repair ticket and reserves one part. No customer message is sent.</p>
 <label>Customer name<input name="customer" required maxlength="120"></label>
 <label>Phone<input name="phone" type="tel" required maxlength="30"></label>
-<label>Appointment in <span id="zone"></span><input name="slot" type="datetime-local" required></label>
+<label>Service address including town<input name="address" required maxlength="250"></label><label>Appointment in <span id="zone"></span><input name="slot" type="datetime-local" required></label>
 <button type="button" id="get-parts" class="secondary">Load available parts</button>
 <label>Part and repair price<select name="sku" required><option value="">Select a part</option></select></label>
 <label><input type="checkbox" name="customerOK" required style="width:auto"> Customer accepted this repair, price and time</label>

@@ -13,6 +13,7 @@ async function run(op,p={}){
  try{
  if(!session){session=await api('start');sessionStorage.setItem(key,JSON.stringify(session))}
  const d=await api(op,p)
+ if(d.refer){$('error').textContent='This time requires technician review. We start at 9:30 AM and finish by 5 PM (Sunday 3 PM) ET. Tap Talk to a technician or call 302-727-3842. No booking was made.';return}
  if(op==='send'&&talk.elements.message.value===p.text)talk.reset()
  if(op!=='read')$('error').textContent=d.warning?'Saved. Phone alert unconfirmed. Please call if urgent.':''
  $('mode').textContent={AI:'AI assistant',Waiting:'Waiting for a technician',Technician:'Technician chat'}[d.mode]
@@ -33,7 +34,22 @@ async function run(op,p={}){
  }catch{$('error').textContent='Could not verify updates. Check your connection, time and availability, or call us.'}finally{busy=false}
 }
 talk.onsubmit=e=>{e.preventDefault();run('send',{text:talk.elements.message.value})}
-book.onsubmit=e=>{e.preventDefault();const f=book.elements,r=choices[f.choice.value];run('book',{sku:r.sku,cents:r.cents,agreed:true,phone:f.phone.value,customer:f.customer.value,slot:new Date(f.slot.value).toISOString()})}
+$('find').onclick=async()=>{
+ const f=book.elements,r=choices[f.choice.value],out=$('times')
+ if(!f.address.reportValidity())return
+ out.textContent='Checking…'
+ try{
+ const d=await api('times',{address:f.address.value,job:r.model+' '+r.part,slot:f.slot.value?new Date(f.slot.value).toISOString():new Date().toISOString()})
+ out.textContent=d.times.length?'Estimated times · local time · technician approval required':'No estimate. Request a technician review.'
+ for(const t of d.times){
+ const b=document.createElement('button'),date=new Date(t)
+ b.type='button';b.textContent=date.toLocaleString()
+ b.onclick=()=>{f.slot.value=new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+ out.append(b)
+ }
+ }catch{out.textContent='Unable to check travel. Please call.'}
+}
+book.onsubmit=e=>{e.preventDefault();const f=book.elements,r=choices[f.choice.value];run('book',{sku:r.sku,cents:r.cents,agreed:true,address:f.address.value,phone:f.phone.value,customer:f.customer.value,slot:new Date(f.slot.value).toISOString()})}
 $('human').onclick=()=>run('human')
 $('reset').onclick=()=>{if(!session||confirm('Lose access to this chat and appointment updates?')){sessionStorage.removeItem(key);location.reload()}}
 run('read');setInterval(()=>{if(!document.hidden)run('read')},7000)

@@ -50,6 +50,65 @@ assistant.querySelector('form').onsubmit=async e=>{
 new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
 window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
+const calendar=$('#visits'),manual=$('#manual'),mf=manual.elements
+const schedule=p=>api('/rest/v1/rpc/fc_schedule','POST',{p})
+mf.job.onchange=()=>{mf.minutes.value=[35,60,75,50,80,''][mf.job.selectedIndex]}
+async function showVisits(){
+ calendar.hidden=$('#workspace').hidden||location.hash!=='#appointments'
+ const day=$('#day')
+ day.replaceChildren()
+ if(calendar.hidden){manual.reset();return}
+ try{
+ const visits=await schedule({action:'list'})
+ if(calendar.hidden)return
+ day.textContent=visits.length?'Upcoming and recent visits':'No scheduled visits'
+ for(const v of visits){
+ const row=document.createElement('p')
+ row.textContent=[new Date(v.starts).toLocaleString()+' – '+new Date(v.ends).toLocaleTimeString(),v.name,v.job,v.location,v.drive+' min drive',v.phone].join(' · ')
+ const cancel=document.createElement('button')
+ cancel.type='button';cancel.textContent='Cancel appointment'
+ cancel.onclick=async()=>{
+ if(!confirm('Cancel '+v.name+' at '+new Date(v.starts).toLocaleString()+' and release unused held parts?'))return
+ cancel.disabled=true
+ try{await schedule({action:'cancel',req:v.id});document.dispatchEvent(new Event('fc-stock-changed'));await showVisits();await refresh();note('Appointment cancelled. Unused holds released.')}catch{note('Check calendar and inventory before retrying.');cancel.disabled=false}
+ }
+ row.append(' ',cancel);day.append(row)
+ }
+ }catch{day.textContent='Calendar unavailable. Refresh before booking.'}
+}
+async function plan(p){
+ const r=await schedule({...p,stage:'plan'})
+ const num=(label,value)=>{
+ const s=prompt(label,value??'')
+ if(!s||!/^\d+$/.test(s))throw Error('Cancelled')
+ return Number(s)
+ }
+ const address=r.address||prompt('Service address including town')
+ if(!address)throw Error('Cancelled')
+ const minutes=num(r.job+' · repair minutes',r.minutes)
+ const inbound=num('Drive minutes: '+r.from+' → '+address,r.inbound)
+ const outbound=r.next?num('Drive minutes: '+address+' → '+r.to,r.outbound):0
+ if(!confirm([r.job,address,new Date(r.slot).toLocaleString(),minutes+' min repair · '+inbound+' min inbound · '+outbound+' min onward','Save this decision?'].join('\n')))throw Error('Cancelled')
+ const x=await schedule({...p,address,minutes,inbound,outbound,prev:r.prev,next:r.next,stage:'save'})
+ if(x.refer){alert('Repairs start at 9:30 AM or later and must finish by 5 PM (Sunday 3 PM), Eastern time.');throw Error('Outside hours')}
+ if(x.blocked){
+ alert('Time conflict. Earliest arrival: '+new Date(x.earliest).toLocaleString()+(x.latest?' · Latest start before next visit: '+new Date(x.latest).toLocaleString():'')+'. Check a different time.')
+ throw Error('Conflict')
+ }
+ showVisits()
+ return x
+}
+manual.onsubmit=async e=>{
+ e.preventDefault()
+ const b=manual.querySelector('button'),out=$('#manual-info')
+ b.disabled=true
+ try{
+ await plan({action:'manual',req:crypto.randomUUID(),...Object.fromEntries(new FormData(manual)),appointment:new Date(mf.slot.value).toISOString()})
+ manual.reset();out.textContent='Visit saved. Time blocked for chat appointments.'
+ }catch{out.textContent='Not confirmed. Check the schedule before retrying.'}finally{b.disabled=false}
+}
+new MutationObserver(showVisits).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
+window.addEventListener('hashchange',showVisits);showVisits()
 const queue=document.createElement('section')
 booking.before(queue)
 let fetchingQueue=false
@@ -67,7 +126,7 @@ async function pendingRequests(){
   queue.append(heading)
   for(const entry of list){
    const card=document.createElement('article'),description=document.createElement('p')
-   description.textContent=[entry.customer,entry.phone,new Date(entry.slot).toLocaleString(),entry.model,entry.part,entry.quality,entry.sku,'$'+(entry.cents/100).toFixed(2)].join(' · ')
+   description.textContent=[entry.customer,entry.phone,entry.address,new Date(entry.slot).toLocaleString(),entry.model,entry.part,entry.quality,entry.sku,'$'+(entry.cents/100).toFixed(2)].join(' · ')
    card.append(description)
    if(!entry.available)card.append('Check stock, price or time before approval. ')
    const proposed=entry.state==='Proposed'
@@ -88,7 +147,7 @@ async function pendingRequests(){
      when.disabled=true
      card.querySelectorAll('button').forEach(b=>b.disabled=true)
      try{
-      await api('/rest/v1/rpc/fc_queue_action','POST',{op,payload:{id:entry.id,revision:entry.revision,proposal:op==='propose'?alt.toISOString():null}})
+      if(op!=='reject')await plan({action:op,req:entry.id,revision:entry.revision,appointment:op==='propose'?alt.toISOString():entry.slot});else await api('/rest/v1/rpc/fc_queue_action','POST',{op,payload:{id:entry.id,revision:entry.revision,proposal:op==='propose'?alt.toISOString():null}})
       if(version!==sessionVersion)return
       document.dispatchEvent(new Event('fc-stock-changed'))
       await refresh()
@@ -141,7 +200,7 @@ booking.onsubmit=async e=>{
  controls.forEach(n=>n.disabled=true)
  feedback.textContent='Saving ticket and reservation…'
  try{
-  const id=await api('/rest/v1/rpc/fc_book_repair','POST',body)
+  const id=(await plan({...body,action:'part',address:fields.address.value})).ticket
   if(version!==sessionVersion)return
   if(!id)throw Error()
   booking.reset();fields.sku.length=1;resetApproval()
