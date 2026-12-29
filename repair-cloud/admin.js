@@ -526,6 +526,17 @@ function ticketParts(card,r){
  }
  panel.ontoggle=()=>{if(panel.open)update()}
 }
+async function showTracking(r,replace=false){
+ if(replace&&!confirm('Generate a new link for '+r.ticket_number+'? The previous link will stop working.'))return
+ const v=sessionVersion
+ const token=await api('/rest/v1/rpc/fc_tracking_code','POST',{t:r.id,replace_link:replace})
+ if(v!==sessionVersion)return
+ if(!token){alert('This older link cannot be retrieved, or tracking is disabled or expired. Use Create / replace tracking link if needed.');return}
+  const link=new URL('https://fixandchillphonerepair.com/t/');link.hash=FC_FORMAT.shortToken(token);$('#tracking-link').value=link.href;$('#customer-code').value=FC_FORMAT.shortToken(token);$('#customer-message').value='Fix & Chill — Repair '+r.ticket_number+'\nView your repair status: '+link.href+'\nKeep this link private. Questions? Call (302) 727-3842.';linkTicket=r.ticket_number;$('#recipient-email').value=r.private_data?.customer_email||'';updateEmail();$('#links').hidden=false;
+ note('Tracking link ready for '+r.ticket_number+'. Keep it private.')
+ if(replace)await refresh()
+ $('#links').scrollIntoView({behavior:'smooth'})
+}
 function renderTickets(){
  const query=$('#ticket-search').value.trim().toLocaleLowerCase(),digits=query.replace(/\D/g,'');
  const matches=rows.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
@@ -534,12 +545,7 @@ function renderTickets(){
  if(!matches.length){$('#tickets').textContent='No matching repair records.';return;}
  matches.forEach(r=>{
  const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=r.status+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
- for(const [label,fn] of [['Edit',async()=>edit(r)],['Create / replace tracking link',async()=>{
-  const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
-  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
-  const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_token_hash:hash,tracking_enabled:true,tracking_expires_at:new Date(Date.now()+180*86400000).toISOString()});if(!updated.length)throw Error('Record was not updated. Refresh and retry.');
-  const link=new URL('https://fixandchillphonerepair.com/t/');link.hash=FC_FORMAT.shortToken(token);$('#tracking-link').value=link.href;$('#customer-code').value=FC_FORMAT.shortToken(token);$('#customer-message').value='Fix & Chill — Repair '+r.ticket_number+'\nView your repair status: '+link.href+'\nKeep this link private. Questions? Call (302) 727-3842.';linkTicket=r.ticket_number;$('#recipient-email').value=r.private_data?.customer_email||'';updateEmail();$('#links').hidden=false;note('Private tracking link created. Copy it for the customer; the previous link no longer works.');await refresh();$('#links').scrollIntoView({behavior:'smooth'});
- }],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],['Delete ticket',async()=>{
+ for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],['Delete ticket',async()=>{
  if(!confirm('Permanently delete '+r.ticket_number+'? Its tracking link will stop working. This cannot be undone.'))return
  const result=await api('/rest/v1/rpc/fc_delete_ticket','POST',{ticket:r.id,expected:r.updated_at,number_text:r.ticket_number})
  if(!result.deleted){alert(result.linked?'This ticket has appointment or inventory history. Cancel the appointment or mark the ticket Cancelled to keep that history.':'Ticket changed. Refresh before deleting.');return}
@@ -554,7 +560,7 @@ function renderTickets(){
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
  const record=Object.fromEntries(['ticket_number','device','status','estimated_completion','public_message'].map(k=>[k,form.elements[k].value.trim()]));if(!record.ticket_number||!record.device)throw Error('Ticket number and device are required.');record.device=FC_FORMAT.combined(record.device,form.elements.repair_type.value.trim());if(sourceId)record.source_id=sourceId;record.private_data={...(rows.find(r=>r.id===editing)?.private_data||{}),...Object.fromEntries(['customer_name','customer_phone','customer_email'].map(k=>[k,form.elements[k].value.trim()]))};
- const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');
+ const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
  });});
 function loadLocal(){
  const list=$('#local-tickets');list.replaceChildren(new Option('Choose a ticket',''));localTickets=[];
