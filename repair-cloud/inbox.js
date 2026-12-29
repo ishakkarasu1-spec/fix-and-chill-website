@@ -1,9 +1,26 @@
 (()=>{
 const w=document.querySelector('#workspace'),panel=document.createElement('section')
 panel.hidden=true
-panel.innerHTML='<h2>Technician inbox</h2><a href="#appointments">Review appointment requests</a><p role="status"></p><select aria-label="Conversations" style="max-width:100%"></select><div style="max-height:45vh;overflow:auto;overflow-wrap:anywhere"></div><form><button type="button" value="take">Take over</button> <button type="button" value="resume">Resume AI</button><input required maxlength="1000" placeholder="Technician reply" aria-label="Technician reply"><button>Reply</button></form>'
+panel.innerHTML='<details><summary>Conversation history</summary><small>Latest 100 conversations · Filter by last message or conversation ID</small><input type="search" aria-label="Filter conversations" placeholder="Search recent conversations"><div id="chat-history"></div></details><a href="#appointments">Review appointment requests</a><p role="status"></p><select aria-label="Conversations" style="max-width:100%"></select><div id="conversation-log" style="max-height:45vh;overflow:auto;overflow-wrap:anywhere"></div><form><button type="button" value="take">Take over</button> <button type="button" value="resume">Resume AI</button><input required maxlength="1000" placeholder="Technician reply" aria-label="Technician reply"><button>Reply</button></form>'
 w.prepend(panel)
-const list=panel.querySelector('select'),log=panel.querySelector('div'),form=panel.querySelector('form'),note=panel.querySelector('p'),input=form.querySelector('input')
+const list=panel.querySelector('select'),log=panel.querySelector('#conversation-log'),form=panel.querySelector('form'),note=panel.querySelector('p'),input=form.querySelector('input')
+const history=panel.querySelector('#chat-history'),filter=panel.querySelector('input[type=search]')
+let recent=[]
+function showHistory(){
+ history.replaceChildren()
+ for(const row of recent.filter(r=>(r.last+' '+r.id).toLowerCase().includes(filter.value.trim().toLowerCase()))){
+ const b=document.createElement('button')
+ b.className='secondary'
+ b.textContent=[new Date(row.updated).toLocaleString(),row.mode,row.last.slice(0,80)].join(' · ')
+ b.onclick=()=>{
+ if(busy||input.value&&!confirm('Discard your unsent reply?'))return
+ list.value=row.id;filter.closest('details').open=false;list.onchange()
+ }
+ history.append(b)
+ }
+ if(!history.children.length)history.textContent='No matches'
+}
+filter.oninput=showHistory
 let busy=false,epoch=0
 async function rpc(op,p={}){
  const token=await FC_SESSION.access()
@@ -23,22 +40,24 @@ async function update(op='list'){
  }
  const rows=await rpc('list')
  if(n!==epoch)return
+ recent=rows;showHistory()
  list.replaceChildren(...rows.map(x=>new Option(x.mode+' · '+x.id.slice(0,8)+' · '+x.last.slice(0,55),x.id)))
  if(rows.some(x=>x.id===id))list.value=id
+ else if(id)input.value=''
  form.hidden=!list.value
  if(!list.value){note.textContent='No conversations';log.replaceChildren();return}
  const d=await rpc('read',{id:list.value})
  if(n!==epoch)return
  note.textContent=d.mode+' · '+(d.state||'No appointment')
  const bottom=log.scrollHeight-log.scrollTop-log.clientHeight<30
- log.replaceChildren(...d.messages.map(x=>{const el=document.createElement('p');el.textContent=x.by+' · '+x.text;return el}))
+ log.replaceChildren(...d.messages.map(x=>{const el=document.createElement('p');el.dataset.by=x.by;el.textContent=x.by+' · '+x.text;return el}))
  if(bottom)log.scrollTop=log.scrollHeight
  }catch{note.textContent='Could not sync. Check your session and refresh before retrying.'}
  finally{list.disabled=false;busy=false}
 }
 function route(){
  epoch++;panel.hidden=w.hidden||location.hash!=='#inbox'
- if(panel.hidden){list.replaceChildren();log.replaceChildren();input.value='';note.textContent=''}else update()
+ if(panel.hidden){recent=[];history.replaceChildren();filter.value='';list.replaceChildren();log.replaceChildren();input.value='';note.textContent=''}else update()
 }
 list.onchange=()=>{input.value='';log.replaceChildren();update()}
 form.onsubmit=e=>{e.preventDefault();update('reply')}

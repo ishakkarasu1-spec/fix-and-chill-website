@@ -1,0 +1,50 @@
+body{--ink:#153b3f;--teal:#116b64;color:var(--ink);background:#f4f7f8}
+#rail{display:none}
+body:has(#workspace:not([hidden])) #rail{display:block;background:#143b3f;color:white;padding:28px 18px;position:fixed;inset:0 auto 0 0;width:230px;overflow:auto}
+body:has(#workspace:not([hidden])) main{margin-left:230px;padding:30px clamp(18px,4vw,68px);max-width:1240px}
+body:has(#workspace:not([hidden])) header{display:none}
+#rail a{display:block;text-decoration:none;color:#ebf5f3;padding:12px 16px;border-radius:10px}
+#rail .brand{font-size:22px;font-weight:750;line-height:1.25}
+.brand small{display:block;font-size:13px;color:#b1cfcd;font-weight:400;margin-top:6px}
+#rail #start-job{background:#b0f1d9;color:#113c39;font-weight:700;margin:24px 0}
+#rail nav a:hover,#rail a[aria-current]{background:#306063;color:white}
+#workspace{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#workspace>section{width:100%;min-width:0;order:1;margin:6px 0;overflow-wrap:anywhere}
+#workspace>#reload{order:-1}
+#workspace>#logout,#workspace>#reload{margin:0;font-size:14px;padding:8px 14px}
+#workspace h2:first-child,main h1{margin-top:0}
+#overview .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:32px}
+.summary a{border-radius:12px;background:#eaf5f2;padding:16px;text-decoration:none;font-weight:600}
+.summary b{display:block;font-size:30px}
+#today-list p{border-top:1px solid #deeaeb;padding:12px 0}
+#asof{color:#536870;font-size:14px}
+#approved-booking:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#approved-booking>*{grid-column:1/-1;margin:0;min-width:0}
+#approved-booking label:nth-of-type(1),#approved-booking label:nth-of-type(2){grid-column:auto}
+#get-parts{justify-self:start;padding:6px 12px}
+#cloud-results details{border-bottom:1px solid #e0eaea;padding:6px}
+#workspace button,#workspace select{max-width:100%;white-space:normal}
+@media(max-width:800px){
+body:has(#workspace:not([hidden])) #rail{position:static;width:100%;padding:12px}
+body:has(#workspace:not([hidden])) main{margin:0;padding:16px}
+#rail .brand{display:inline-block;font-size:18px;padding:8px}
+#rail #start-job{float:right;margin:0;padding:10px}
+#rail nav{display:flex;flex-wrap:wrap;gap:2px;margin-top:8px}
+#rail nav a{font-size:14px;padding:8px}
+#overview .summary{grid-template-columns:1fr}
+.summary a{display:flex;align-items:center;gap:16px;padding:8px 16px}
+#workspace>section{padding:16px}
+#approved-booking:not([hidden]){grid-template-columns:1fr}
+#workspace input{min-width:0;max-width:100%}
+}
+#workspace #lookup-box{flex:1 1 300px;min-width:0;order:-2;position:relative}
+#lookup{border-radius:12px;padding:13px;min-width:0}
+#found{position:absolute;inset:calc(100% + 6px) 0 auto;background:white;box-shadow:0 12px 40px #113e4326;border:1px solid #cddfe0;padding:14px;z-index:10;border-radius:12px;overflow:auto;max-height:55vh;overflow-wrap:anywhere}
+#found>div{padding:10px 0;border-top:1px solid #dae7e8}
+#found strong{display:block;font-size:14px}
+#found button{padding:6px 10px;font-size:14px}
+#chat-history{max-height:210px;overflow:auto}
+#chat-history button{width:100%;text-align:left;font-size:14px;margin:3px 0}
+#conversation-log p{background:#eff5f6;padding:12px 16px;border-radius:12px;white-space:pre-wrap}
+#conversation-log p[data-by=Customer]{background:#dbf1e9}
+@media(max-width:600px){#workspace #lookup-box{flex-basis:100%}}
