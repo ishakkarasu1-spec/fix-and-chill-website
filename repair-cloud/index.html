@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="../repair-cloud/common.css"><script defer src="../repair-cloud/config.js"></script><title>Repair Updates Admin | Fix & Chill</title><script defer src="tracking-format.js?v=3"></script><script defer src="session.js?v=3"></script><script defer src="admin.js?v=order-29"></script><link rel="stylesheet" href="stock.css"><script defer src="stock-data.js?v=edit-25"></script><script defer src="stock-xlsx.js?v=excel-13"></script><script defer src="stock.js?v=order-28"></script><script defer src="inbox.js?v=slots-2"></script><script defer src="contacts.js"></script><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="../repair-cloud/common.css"><script defer src="../repair-cloud/config.js"></script><title>Repair Updates Admin | Fix & Chill</title><script defer src="tracking-format.js?v=3"></script><script defer src="session.js?v=3"></script><script defer src="admin.js?v=deposit-30"></script><link rel="stylesheet" href="stock.css"><script defer src="stock-data.js?v=edit-25"></script><script defer src="stock-xlsx.js?v=excel-13"></script><script defer src="stock.js?v=order-28"></script><script defer src="inbox.js?v=slots-2"></script><script defer src="contacts.js"></script><style>
 body.agenda #workspace>:not(#lookup-box):not(#cloud-view):not(#logout):not(#reload):not(a),body.agenda #cloud-info,body.agenda #cloud-results,body.agenda #cloud-heading,body.agenda main>h1+p,body.agenda #visits>h2,body.agenda #visits>small,body.agenda #visits>p,body.agenda #visits>details:not([open]),body.agenda #cloud-view:not([data-panel="new"]) #approved-booking,body.agenda #cloud-view:not([data-panel="list"]) #day,body.agenda #cloud-view:not([data-panel="list"]) #pending,body.agenda #visits summary,body.agenda #cloud-view[data-panel="new"] #visits{display:none!important}
 #cloud-view>nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #cloud-view>nav button{margin:0;padding:10px 14px}
@@ -53,6 +53,12 @@ body:not(.inventory-page) #stock{display:none!important}#workspace #saved articl
 <label hidden>Part and repair price<select name="sku"><option value="">Select a part</option></select></label>
 <strong id="reservation-state" role="status" style="display:block;padding:12px;border-radius:8px;background:#edf4f4">No part selected</strong>
 <label>Customer price (USD) · this repair only<input name="quote" type="number" min="0" max="999999.99" step=".01" required></label>
+<div id="initial-payment" style="grid-column:1/-1;background:#edf5f4;padding:14px;border-radius:12px">
+<label>Deposit / Partial Payment (USD) · optional<input name="deposit" type="number" min="0" step="0.01" placeholder="0.00"></label>
+<label hidden>Payment method<select name="depositMethod"><option value="">Select method</option><option>Cash</option><option>Card</option><option>Zelle</option><option>Cash App</option><option>Venmo</option><option>Other</option></select></label>
+<strong id="balance-preview" role="status">Enter a repair price to see the balance.</strong>
+<small style="display:block">Record money already received. No card charge or checkout.</small>
+</div>
 <div hidden id="order-note" style="grid-column:1/-1">
 <strong>Schedule later · optional preferences (Eastern time)</strong>
 <p>Leave blank if delivery is unknown. These preferences do not block the calendar.</p>

@@ -155,7 +155,7 @@ new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,att
 window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
 const calendar=$('#visits'),manual=$('#manual'),mf=manual.elements
-const schedule=p=>api('/rest/v1/rpc/fc_schedule','POST',{p})
+const schedule=p=>api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
 mf.job.onchange=()=>{mf.minutes.value=[35,60,75,50,80,''][mf.job.selectedIndex]}
 const eastern=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x))
 const yyyy=d=>d.toISOString().slice(0,10)
@@ -279,6 +279,7 @@ async function plan(p){
  const f=dialog.querySelector('form').elements
  dialog.querySelector('strong').textContent=r.job+' · '+localET(r.slot).replace('T',' ')+' ET'+(p.customer_price!=null?' · $'+(p.customer_price/100).toFixed(2):'')
  dialog.querySelector('button').textContent={part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
+ if(p.deposit)dialog.querySelector('strong').textContent+=' · Received '+money(p.deposit)+' via '+p.method+' · Balance '+money(p.customer_price-p.deposit)
  f.address.value=r.address||'';f.address.readOnly=!!r.address
  f.minutes.value=r.minutes??''
  if(verified){
@@ -491,6 +492,7 @@ async function checkout(ticket){
  if(part)document.dispatchEvent(new Event('fc-stock-changed'))
  if(v!==sessionVersion||!payDialog.open||!form.isConnected)return
  await checkout(ticket)
+ refresh().catch(()=>{})
  paymentLine(payDialog,'p','Saved · '+money(cents)).setAttribute('role','status')
  }catch{form.querySelector('p').textContent='Unconfirmed. Close and reopen Checkout to verify history before retrying.'}
  }
@@ -729,7 +731,19 @@ fields.address.oninput=()=>{
  }
  queueSlots()
 }
+function initialPayment(){
+ const deposit=continuing?0:Math.round((fields.deposit.valueAsNumber||0)*100)
+ const total=Math.round(fields.quote.valueAsNumber*100)
+ $('#initial-payment').style.display=continuing?'none':'block'
+ fields.depositMethod.parentElement.hidden=!deposit
+ fields.depositMethod.required=!!deposit
+ fields.deposit.setCustomValidity(deposit>total?'Deposit exceeds the repair price.':'')
+ $('#balance-preview').textContent=!Number.isFinite(total)?'Enter a repair price to see the balance.':deposit>total?'Deposit exceeds repair price.':'Paid '+money(deposit)+' · Balance '+money(total-deposit)
+ return deposit?{deposit,method:fields.depositMethod.value}:{}
+}
+booking.addEventListener('reset',()=>queueMicrotask(initialPayment))
 booking.oninput=e=>{
+ initialPayment()
  if(e.target.type!=='checkbox'){resetApproval();feedback.textContent=''}
 }
 function expanded(s){return s.toLowerCase().replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/\s+/g,' ').trim()}
@@ -817,6 +831,7 @@ fields.sku.onchange=e=>{
  partState()
  const price=fields.sku.selectedOptions[0]?.dataset.price
  fields.quote.value=price?(price/100).toFixed(2):''
+ initialPayment()
  for(const b of $('#part-hits').children)b.setAttribute('aria-pressed',String(b.dataset.sku===fields.sku.value))
  queueSlots()
 }
@@ -843,17 +858,18 @@ booking.onsubmit=async e=>{
  if(isOrder()){
  const customer=fields.customer.value.trim(),phone=fields.phone.value.trim()
  if(!customer||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))){feedback.textContent='Enter a name and valid phone number.';return}
- const p={req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:[fields.preferredDay.value,fields.preferredTime.value&&'After '+fields.preferredTime.value+' ET',fields.preference.value.trim()].filter(Boolean).join(' · '),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
+ const p={...initialPayment(),action:'order',req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:[fields.preferredDay.value,fields.preferredTime.value&&'After '+fields.preferredTime.value+' ET',fields.preference.value.trim()].filter(Boolean).join(' · '),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
+ if(p.deposit&&!confirm('Record '+money(p.deposit)+' received via '+p.method+' for '+customer+'?'))return
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  try{
- const number=await api('/rest/v1/rpc/fc_special_order','POST',{p})
+ const number=await api(p.deposit?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_special_order','POST',{p})
  if(version!==sessionVersion)return
  booking.reset();fields.sku.length=1;resetApproval();ensureDay()
  await reloadParts()
  if(version!==sessionVersion)return
  reservation.style.background='#ccf5df'
- reservation.textContent=feedback.textContent='✓ '+number+' · Item Ordered for '+customer+' · No appointment or deposit. See Repairs.'
+ reservation.textContent=feedback.textContent='✓ '+number+' · Item Ordered for '+customer+' · No appointment. '+(p.deposit?'Paid '+money(p.deposit)+' · Balance '+money(p.customer_price-p.deposit):'No deposit.')+' See Repairs.'
  await refresh().catch(()=>{})
  }catch{if(version===sessionVersion)feedback.textContent='Order not confirmed. Check Repairs and refresh inventory before retrying.'}
  finally{controls.forEach(n=>n.disabled=false)}
@@ -866,7 +882,7 @@ booking.onsubmit=async e=>{
  }
  if(!booking.reportValidity()||booking.querySelector('[type=submit]').disabled)return
  requestId??=crypto.randomUUID()
- const body={customer_price:Math.round(fields.quote.valueAsNumber*100),req:continuing?.id||requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
+ const body={...initialPayment(),customer_price:Math.round(fields.quote.valueAsNumber*100),req:continuing?.id||requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  feedback.textContent='Saving ticket and reservation…'
@@ -916,7 +932,7 @@ function cloudView(){
     label.textContent=[d.customer_name,d.customer_phone].filter(Boolean).join(' · ')
     group.append(label);groups.set(k,group);out.append(group)
    }
-   b.textContent=[r.ticket_number,r.device,r.status].filter(Boolean).join(' · ')
+   b.textContent=[r.ticket_number,r.device,r.status,balanceText(r)].filter(Boolean).join(' · ')
    groups.get(k).append(b)
   }else out.append(b,document.createElement('br'))
  }
@@ -1040,7 +1056,7 @@ $('#recipient-email').addEventListener('input',updateEmail);
 $('#create-ticket').onclick=()=>{clear();$('#editor').hidden=false;$('#editor').scrollIntoView();form.elements.ticket_number.focus()}
 $('#close-editor').onclick=()=>{$('#editor').hidden=true;clear()}
 function clear(){editorPayments(null);$('#editor').hidden=true;resetShare();form.reset();editing=null;sourceId=null;$('#editor-title').textContent='New repair record';$('#links').hidden=true;$('#tracking-link').value='';}
-function lock(){payDialog.close();payDialog.replaceChildren();finance.replaceChildren();dashboardVersion++;FC_SESSION.clear();accessToken='';rows=[];$('#ticket-search').value='';$('#search-count').textContent='';$('#tickets').replaceChildren();$('#workspace').hidden=true;$('#login').hidden=false;clear();}
+function lock(){balances.clear();payDialog.close();payDialog.replaceChildren();finance.replaceChildren();dashboardVersion++;FC_SESSION.clear();accessToken='';rows=[];$('#ticket-search').value='';$('#search-count').textContent='';$('#tickets').replaceChildren();$('#workspace').hidden=true;$('#login').hidden=false;clear();}
 async function api(path,method='GET',body,auth=true){
  const headers={apikey:cfg.publishableKey,'Content-Type':'application/json'};
  if(auth){accessToken=await FC_SESSION.access();if(!accessToken)throw Error('Please sign in.');headers.Authorization='Bearer '+accessToken;headers.Prefer='return=representation';}
@@ -1065,7 +1081,22 @@ $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitt
  });});
 $('#logout').addEventListener('click',()=>{const token=accessToken;lock();note('Signed out of this page.');if(token)fetch(cfg.projectUrl+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+token}}).catch(()=>{});});
 function edit(r){clear();editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
+let balances=new Map()
+function balanceText(r){
+ const x=balances.get(r.id)
+ if(!x)return 'Balance unavailable'
+ if(!x.entries&&!x.current_record)return 'Verify payment history'
+ const paid='Paid '+money(x.paid)
+ if(['Cancelled','Refunded'].includes(r.status))return paid+' · Closed'
+ if(x.total==null)return paid+' · Price pending'
+ const left=x.total-x.paid-(x.credited||0)
+ return paid+(left<0?' · Overpaid '+money(-left):' · Balance '+money(left))
+}
 async function refresh(){
+ const v=sessionVersion
+ const data=await payments({}).catch(()=>null)
+ if(v!==sessionVersion)return
+ balances=new Map((data?.tickets||[]).map(x=>[x.id,x]))
  rows=await api('/rest/v1/fc_repair_tickets?select=id,source_id,ticket_number,device,status,estimated_completion,public_message,tracking_enabled,tracking_expires_at,updated_at,private_data&order=updated_at.desc');
  renderTickets();cloudView();dashboard();if(finder.value)findPeople();
 }
@@ -1158,6 +1189,7 @@ function renderTickets(){
  }]]){
  const b=document.createElement('button');b.textContent=label;b.className=label==='Delete ticket'?'danger':'secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
  }
+ paymentLine(card,'strong',balanceText(r)).style.display='block'
  const pay=paymentLine(card,'button',paymentLabel(r.status))
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
  ticketParts(card,r);$('#tickets').append(card);
