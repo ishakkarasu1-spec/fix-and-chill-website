@@ -180,7 +180,7 @@ setInterval(syncInventory,30000);
 document.addEventListener('visibilitychange',syncInventory);
 document.addEventListener('fc-stock-changed',syncInventory);
 modal.oncancel=e=>{e.preventDefault();if(!$('fieldset').disabled)cancel()}
-async function repairPart(sku){
+async function repairPart(sku,model){
  if(!form.hidden||pending.length){alert('Finish the pending changes in Inventory first.');return}
  try{
  const id=++epoch
@@ -189,11 +189,13 @@ async function repairPart(sku){
  const item=sku?items.find(r=>r.sku===sku):null
  if(sku&&!item)throw Error()
  edit(item);if(!item)f.offer.value='Stock'
+ if(model){f.model.value=model;f.on_hand.value='';quality()}
  $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
  }catch{alert('Unable to load inventory. Refresh and try again.')}
 }
 document.querySelector('#new-part').onclick=()=>repairPart()
 document.addEventListener('fc-edit-part',e=>repairPart(e.detail))
+document.addEventListener('fc-model-part',e=>repairPart(null,e.detail))
 $('#addStock').onclick=()=>edit();
 low.onchange=search.oninput=render;
 $('#exportStock').onclick=()=>{

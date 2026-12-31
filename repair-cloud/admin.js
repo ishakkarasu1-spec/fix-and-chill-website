@@ -575,7 +575,15 @@ function showParts(sku=''){
  hits.append(b)
  }
  }
- $('#part-info').textContent=fields.sku.length===1?'No results. Try a model or add a part.':(fields.sku.length-1)+' matches · Select a part below. Only Stock items with free units can be reserved.'
+ const model=expanded(partSearch.value).match(/^(?:iphone\s*)?(\d{1,2})(?:\s+(pro max|pro|mini|plus))?$/)
+ if(model){
+ const label='iPhone '+model[1]+(model[2]?' '+model[2].replace(/\b\w/g,c=>c.toUpperCase()):'')
+ const add=document.createElement('button')
+ add.type='button';add.textContent='+ Add part for '+label
+ add.onclick=()=>document.dispatchEvent(new CustomEvent('fc-model-part',{detail:label}))
+ hits.append(add)
+ }
+ $('#part-info').textContent=fields.sku.length===1?'No saved matches. Add a part or save the Excel preview to cloud.':(fields.sku.length-1)+' matches · Select a part below. Only Stock items with free units can be reserved.'
  fields.sku.onchange()
  feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
 }
