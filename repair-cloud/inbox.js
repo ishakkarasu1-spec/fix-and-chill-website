@@ -50,7 +50,21 @@ async function update(op='list'){
  if(n!==epoch)return
  note.textContent=d.mode+' · '+(d.state||'No appointment')
  const bottom=log.scrollHeight-log.scrollTop-log.clientHeight<30
- log.replaceChildren(...d.messages.map(x=>{const el=document.createElement('p');el.dataset.by=x.by;el.textContent=x.by+' · '+x.text;return el}))
+ log.replaceChildren(...d.messages.map((x,pos)=>{const el=document.createElement('p');el.dataset.by=x.by;el.textContent=x.by+' · '+x.text;
+ if(x.by==='Assistant'){
+ const chat=list.value
+ const q=d.messages.slice(0,pos).reverse().find(m=>m.by==='Customer')?.text||''
+ const scrub=t=>t.replace(/\S+@\S+|(?:\d[ ().+-]*){7,}/g,'[remove]').trim()
+ el.append(document.createElement('br'))
+ for(const label of ['Good','Wrong','Correct & Teach','Save example']){
+ const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label
+ b.onclick=()=>{const rating=label==='Good'||label==='Wrong'
+ const detail=rating?{chat,pos,good:label==='Good'}:{question:scrub(q).slice(0,220),answer:label==='Save example'?scrub(x.text).slice(0,500):'',kind:label==='Save example'?'Example':'Correction'}
+ document.dispatchEvent(new CustomEvent(rating?'fc-rate':'fc-teach',{detail}))}
+ el.append(' ',b)
+ }
+ }
+ return el}))
  if(bottom)log.scrollTop=log.scrollHeight
  }catch{note.textContent='Could not sync. Check your session and refresh before retrying.'}
  finally{list.disabled=false;busy=false}

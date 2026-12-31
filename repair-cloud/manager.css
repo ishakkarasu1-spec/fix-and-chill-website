@@ -61,3 +61,12 @@ body:has(#workspace:not([hidden])) main{margin:0;padding:16px}
 #part-modal input,#part-modal select{width:100%;min-width:0}
 #part-modal label{min-width:0}
 #off-panel input[type=checkbox]{width:auto}
+
+#training [hidden],#training+div[hidden]{display:none!important}
+.learn-nav,#training form>div{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:1rem 0}
+#lesson-edit,#lessons article{padding:1rem;border:1px solid #d4e5e3;border-radius:14px;margin:.85rem 0;overflow-wrap:anywhere}
+#lesson-edit summary{font-weight:700;color:#126659;cursor:pointer}
+#lessons button,#conversation-log button{padding:.45rem .7rem;margin:.2rem;font-size:.9rem}
+#lesson-filter,#test-version,#lesson-form textarea{width:100%;max-width:100%;box-sizing:border-box}
+#lessons h3{margin:.4rem 0}
+#training small{color:#36565b}

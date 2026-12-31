@@ -17,11 +17,115 @@ async function callAssistant(body){
  if(!response.ok)throw Error('Cloud assistant HTTP '+response.status+'. Check owner access, inventory and API settings.')
  return response.json()
 }
+const center=document.createElement('div')
+center.id='training'
+center.innerHTML=`<div class="learn-nav"><button data-tab="library">Knowledge & rules</button><button data-tab="test">Test assistant</button><a href="#inbox">Conversation history →</a></div>
+<div id="learn-library">
+<p id="learn-stats"></p>
+<details id="lesson-edit"><summary>+ New lesson</summary>
+<form id="lesson-form">
+<label>Category<select name="kind"><option>Business</option><option>Repair</option><option>Example</option><option>Rule</option><option>Correction</option></select></label>
+<label>When should this answer apply?<input name="question" required minlength="2" maxlength="220" placeholder="Do I need to back up my phone?"></label>
+<label>Customer-facing answer<textarea rows="4" required name="answer" minlength="2" maxlength="500" placeholder="Write the reply in English or translate a Turkish draft."></textarea></label>
+<small>Remove personal information. Use general guidance only. Stock, prices, discounts and appointments stay under system control.</small>
+<div><button type="button" class="secondary" id="translate-tip">Translate to English</button> <button>Save draft</button> <button type="button" class="secondary" id="forget-tip">Cancel</button></div>
+</form></details>
+<input id="lesson-filter" type="search" aria-label="Search lessons" placeholder="Search questions, answers or categories">
+<div id="lessons"></div></div><p role="status" id="learn-note"></p>`
+const testBox=document.createElement('div')
+testBox.append(...assistant.children)
+testBox.querySelector('h2').remove()
+testBox.insertAdjacentHTML('afterbegin','<label>Test version<select id="test-version"></select></label>')
+assistant.append(Object.assign(document.createElement('h2'),{textContent:'AI Training Center'}),center,testBox)
+const learnForm=$('#lesson-form'),lf=learnForm.elements,versionList=$('#test-version'),editTip=$('#lesson-edit'),learnNote=$('#learn-note')
+let lessonRows=[],lessonEdit=null,lessonEpoch=0
+function tab(which){
+ testBox.hidden=which!=='test';$('#learn-library').hidden=!testBox.hidden
+ center.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('secondary',b.dataset.tab!==which))
+}
+center.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab))
+function beginTip(row,seed){
+ lessonEdit=row
+ learnForm.reset()
+ for(const [k,v] of Object.entries(row?.draft||seed||{}))lf[k].value=v
+ editTip.open=!!(row||seed)
+ editTip.querySelector('summary').textContent=row?'Edit lesson':'+ New lesson'
+ if(editTip.open){lf.question.focus();editTip.scrollIntoView({block:'center'})}
+}
+$('#forget-tip').onclick=()=>beginTip(null)
+function drawLessons(){
+ const list=$('#lessons'),term=$('#lesson-filter').value.toLowerCase()
+ list.replaceChildren()
+ for(const r of lessonRows){
+ const d=r.draft
+ if(!Object.values(d).join(' ').toLowerCase().includes(term))continue
+ const card=document.createElement('article');list.append(card)
+ const changed=r.live&&JSON.stringify(r.live)!==JSON.stringify(d)
+ const put=(tag,s)=>{const el=document.createElement(tag);el.textContent=s;card.append(el);return el}
+ put('small',d.kind+' · '+(!r.live?'Draft':changed?'Draft · previous answer still live':'Published'))
+ put('h3',d.question);put('p',d.answer)
+ if(changed)put('p','Live: '+r.live.question+' — '+r.live.answer)
+ const action=(s,fn)=>{const b=put('button',s);b.className='secondary';b.onclick=fn}
+ action('Edit',()=>beginTip(r))
+ action('Test',()=>{tab('test');versionList.value=r.id;aiInput.value=d.question;aiAnswer.textContent='';aiInput.focus()})
+ const change=op=>{if(confirm(op+' this lesson? This changes customer replies.'))lessons({action:op.toLowerCase(),id:r.id,revision:r.revision})}
+ if(!r.live||changed)action('Publish',()=>change('Publish'))
+ if(r.live)action('Pause',()=>change('Pause'))
+ action('Delete',()=>change('Delete'))
+ }
+ if(!list.children.length)list.textContent=term?'No matching lessons.':'Start with a common customer question. Save a draft, test it, then publish.'
+}
+$('#lesson-filter').oninput=drawLessons
+async function lessons(p){
+ const n=++lessonEpoch
+ learnNote.textContent='Loading…'
+ try{
+ const data=await api('/rest/v1/rpc/fc_lessons','POST',{p})
+ if(n!==lessonEpoch||assistant.hidden)return
+ lessonRows=data.rows||[]
+ versionList.replaceChildren(new Option('Published answers',''),...lessonRows.map(r=>new Option('Draft · '+r.draft.question,r.id)))
+ $('#learn-stats').textContent=lessonRows.filter(r=>r.live).length+' published · '+(data.good||0)+' good replies · '+(data.bad||0)+' flagged replies'
+ drawLessons()
+ if(p.action!=='list')beginTip(null)
+ learnNote.textContent=p.action==='save'?'Draft saved. Test before publishing.':p.action==='list'?'':'Updated.'
+ }catch{if(n===lessonEpoch)learnNote.textContent='Could not confirm the change. Reload before retrying.'}
+}
+learnForm.onsubmit=e=>{
+ e.preventDefault()
+ const d=Object.fromEntries(new FormData(learnForm))
+ if(restrictedReply(d.answer)){alert('Remove private details, links, prices, discounts or promises about stock and appointments.');return}
+ lessons({...d,action:'save',id:lessonEdit?.id,revision:lessonEdit?.revision})
+}
+$('#translate-tip').onclick=async e=>{
+ const text=lf.answer.value,n=lessonEpoch
+ if(!text.trim())return
+ e.target.disabled=true
+ try{const result=await callAssistant({action:'english',text});if(n===lessonEpoch&&text===lf.answer.value)lf.answer.value=result.text}
+ catch{learnNote.textContent='Translation unavailable. Your draft is unchanged.'}finally{e.target.disabled=false}
+}
+let teachSeed=null
+document.addEventListener('fc-teach',e=>{teachSeed=e.detail;location.hash='#assistant'})
+document.addEventListener('fc-rate',async e=>{
+ const {chat,pos,good}=e.detail
+ try{await api('/rest/v1/rpc/fc_lessons','POST',{p:{action:'rate',chat,pos,good}});alert('Feedback saved. Only published lessons affect answers.')}catch{alert('Could not save feedback.')}
+})
+function openLearning(){
+ lessonEpoch++;lessonRows=[];$('#lessons').replaceChildren();$('#learn-stats').textContent='';versionList.replaceChildren();$('#lesson-filter').value='';tab('library')
+ beginTip(null)
+ if(assistant.hidden){if($('#workspace').hidden)teachSeed=null;return}
+ if(teachSeed){beginTip(null,teachSeed);teachSeed=null}
+ lessons({action:'list'})
+}
+function restrictedReply(s){
+ return /[$€£%]|\b(?:usd|dollars?|discount|indirim|in stock|out of stock|stokta|reserved|booked|confirmed|appointment is set|onaylandı|guaranteed|\d{1,2}(:\d\d)?\s*[ap]m)\b|https?:|@|(?:\d[ ().+-]*){7,}/i.test(s)
+}
+
 async function showAssistant(){
  const epoch=++assistantEpoch
  assistant.hidden=$('#workspace').hidden||location.hash!=='#assistant'
  aiInput.value=aiStatus.textContent=aiAnswer.textContent=''
  aiSend.disabled=true
+ openLearning()
  if(assistant.hidden)return
  assistant.scrollIntoView()
  aiStatus.textContent='Checking cloud configuration…'
@@ -32,7 +136,7 @@ async function showAssistant(){
   aiStatus.textContent=result.keyConfigured?'Cloud inventory connected · Key configured · OpenAI response not tested yet':'Add OPENAI_API_KEY in Supabase Secrets, then reload.'
  }catch(e){if(epoch===assistantEpoch)aiStatus.textContent=e.message}
 }
-assistant.querySelector('form').onsubmit=async e=>{
+testBox.querySelector('form').onsubmit=async e=>{
  e.preventDefault()
  if(aiSend.disabled||!aiInput.value.trim())return
  const epoch=assistantEpoch
@@ -40,10 +144,10 @@ assistant.querySelector('form').onsubmit=async e=>{
  aiStatus.textContent='Waiting for the cloud assistant…'
  aiAnswer.textContent=''
  try{
-  const result=await callAssistant({messages:[aiInput.value.trim()]})
+  const result=await callAssistant({messages:[aiInput.value.trim()],draftId:versionList.value})
   if(epoch!==assistantEpoch)return
   aiAnswer.textContent=result.text
-  aiStatus.textContent='Cloud assistant replied.'
+  aiStatus.textContent=result.match?'Matched lesson · '+result.match:'System response · no lesson applied.'
  }catch(e){if(epoch===assistantEpoch)aiStatus.textContent=e.message}
  finally{if(epoch===assistantEpoch)aiSend.disabled=false}
 }
