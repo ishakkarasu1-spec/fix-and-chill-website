@@ -15,7 +15,7 @@ async function lookup(){
   const rows=await response.json();if(id!==requestId)return;
   if(!Array.isArray(rows)||!rows.length){$('#message').textContent='This tracking link is invalid, expired or no longer active. Please contact Fix & Chill.';return;}
   const r=rows[0];
-  const parts=FC_FORMAT.device(r.device);$('#device').textContent=parts.device;$('#repair-type').textContent=parts.repair?'Repair: '+parts.repair:'';$('#repair-type').hidden=!parts.repair; $('#repair-status').textContent=r.status;
+  const parts=FC_FORMAT.device(r.device);$('#device').textContent=parts.device;$('#repair-type').textContent=parts.repair?'Repair: '+parts.repair:'';$('#repair-type').hidden=!parts.repair; $('#repair-status').textContent=r.status==='Repair Finished'?'Repair Done':r.status;
   $('#ticket-number').textContent='Ticket: '+r.ticket_number;
   $('#estimate').textContent='Estimated completion: '+(r.estimated_completion||'We will confirm with you.');
   $('#public-message').textContent=r.public_message||'Please contact us if you have questions.';
