@@ -350,7 +350,7 @@ function historyBox(root,data){
  paymentLine(details,'summary','Payment History ('+data.length+')')
  const list=paymentLine(details,'div','')
  list.style.cssText='max-height:310px;overflow:auto'
- for(const x of data)paymentLine(list,'p',[new Date(x.date).toLocaleString('en-US',{timeZone:'America/New_York'}),x.ticket,x.method,x.amount<0?'Refund '+money(-x.amount):money(x.amount)].join(' · '))
+ for(const x of data)paymentLine(list,'p',[new Date(x.date).toLocaleString('en-US',{timeZone:'America/New_York'}),x.ticket,x.method,x.amount<0?'Refund '+money(-x.amount):money(x.amount),x.return?(x.return==='restock'?'Restocked ':'Scrapped ')+x.sku:''].filter(Boolean).join(' · '))
  if(!data.length)list.textContent='No payments recorded.'
  return details
 }
@@ -358,7 +358,7 @@ async function showFinance(v){
  try{
  const d=await payments({})
  if(v!==dashboardVersion)return
- const open=d.tickets.filter(x=>!['Cancelled','Refunded'].includes(x.status)&&x.total!=null&&(x.entries||x.current_record)&&x.total>x.paid)
+ const open=d.tickets.filter(x=>!['Cancelled','Refunded'].includes(x.status)&&x.total!=null&&(x.entries||x.current_record)&&x.total>x.paid+(x.credited||0))
  const partial=open.filter(x=>x.paid>0)
  const unknown=d.tickets.filter(x=>!['Cancelled','Refunded'].includes(x.status)&&(x.total==null||(!x.entries&&!x.current_record)))
  const done=d.tickets.filter(x=>['Repair Finished','Repair Completed','Delivered'].includes(x.status))
@@ -367,7 +367,7 @@ async function showFinance(v){
  paymentLine(finance,'h2','Payments & repairs')
  const grid=paymentLine(finance,'div','')
  grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px'
- for(const [title,val] of [["Today's Revenue",money(d.today)],['Outstanding Balance',money(open.reduce((n,x)=>n+x.total-x.paid,0))],['Partial Payments',partial.length],['Completed Repairs',done.length]]){
+ for(const [title,val] of [["Today's Revenue",money(d.today)],['Outstanding Balance',money(open.reduce((n,x)=>n+x.total-x.paid-(x.credited||0),0))],['Partial Payments',partial.length],['Completed Repairs',done.length]]){
  const tile=paymentLine(grid,'div',title)
  tile.style.cssText='padding:16px;background:#edf6f4;border-radius:12px'
  paymentLine(tile,'strong',val).style.cssText='display:block;font-size:1.4rem;margin-top:8px'
@@ -403,19 +403,32 @@ async function checkout(ticket){
  if(v!==sessionVersion)return
  const x=d.tickets[0]
  if(!x)throw Error('Refresh tickets.')
- const due=x.total==null?null:x.total-x.paid
+ const due=x.total==null?null:x.total-x.paid-(x.credited||0)
  payDialog.replaceChildren()
  const close=paymentLine(payDialog,'button','Close')
  close.className='secondary';close.onclick=()=>payDialog.close()
  paymentLine(payDialog,'h2',(finished(x.status)?'Checkout':'Payments')+' · '+x.number)
  paymentLine(payDialog,'p','Repair status: '+statusLabel(x.status)+' · Recording a payment does not change this status.')
  paymentLine(payDialog,'p','Repair total '+(x.total==null?'not set':money(x.total))+' · Net paid '+money(x.paid))
- paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?'Paid':(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
+ if(x.credited)paymentLine(payDialog,'p','Refund credit · '+money(x.credited))
+ paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?(x.credited?(x.paid?'Partially refunded · No balance due':'Refunded'):'Paid'):(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
  if(!x.entries&&!x.current_record)paymentLine(payDialog,'p','Older ticket. Verify previous payments before recording any balance.')
  paymentLine(payDialog,'p','Record money already received or returned. This does not charge a card or issue a refund.')
  const form=document.createElement('form')
  form.innerHTML='<label>Transaction<select name="kind"><option>Payment</option><option>Refund</option></select></label><label>Amount (USD)<input type="number" name="amount" min="0.01" step="0.01" required></label><label>Method<select name="method"><option>Cash</option><option>Card</option><option>Zelle</option><option>Cash App</option><option>Venmo</option><option>Other</option></select></label><button>Record payment</button><p role="status"></p>'
  const f=form.elements,submit=form.querySelector('button')
+ const returns=document.createElement('div')
+ returns.innerHTML='<label>Part handling<select name="handling"><option value="">Refund only · no stock change</option><option value="restock">Returned and tested · return to stock</option><option value="scrap">Returned and unusable · scrap</option></select></label><label>Returned part<select name="returned"><option value="">Select the exact part</option></select></label>'
+ submit.before(returns)
+ for(const part of d.parts||[])f.returned.add(new Option(part.label,part.hold))
+ const eligible=finished(x.status)&&d.parts?.length
+ f.handling.options[1].disabled=f.handling.options[2].disabled=!eligible
+ if(!eligible)paymentLine(returns,'small','Stock returns require a finished repair with a linked, unreturned part.')
+ f.handling.onchange=()=>{
+ f.returned.required=!!f.handling.value
+ f.returned.parentElement.hidden=!f.returned.required
+ f.returned.value=''
+ }
  const canPay=due>0&&!['Cancelled','Refunded'].includes(x.status)
  if(canPay||x.paid>0)payDialog.append(form)
  f.kind.options[0].textContent='Partial Payment'
@@ -425,6 +438,7 @@ async function checkout(ticket){
  f.kind.selectedIndex=canPay?(finished(x.status)||due<=1?2:0):1
  f.kind.onchange=()=>{
  const refund=f.kind.selectedIndex===1
+ returns.hidden=!refund;f.handling.value='';f.handling.onchange()
  f.amount.readOnly=f.kind.selectedIndex===2
  f.amount.max=((refund?x.paid:due-(f.amount.readOnly?0:1))/100).toFixed(2)
  f.amount.value=f.amount.readOnly?f.amount.max:''
@@ -435,10 +449,14 @@ async function checkout(ticket){
  e.preventDefault()
  if(submit.disabled)return
  const cents=Math.round(f.amount.valueAsNumber*100)*(f.kind.selectedIndex===1?-1:1)
- if(!confirm('Record '+f.kind.value+' · '+money(Math.abs(cents))+' · '+f.method.value+' for '+x.number+'?'))return
+ const part=cents<0&&f.handling.value?d.parts.find(i=>i.hold===f.returned.value):null
+ if(f.handling.value&&!part)return
+ const change=part?{hold:part.hold,revision:part.revision,disposition:f.handling.value}:{}
+ if(!confirm('Record '+f.kind.value+' · '+money(Math.abs(cents))+' · '+f.method.value+' for '+x.number+'?'+(cents<0?'\n'+f.handling.selectedOptions[0].text+(part?'\n'+part.label:''):'')))return
  submit.disabled=true
  try{
- await payments({ticket,paid:x.paid,total:x.total,id:crypto.randomUUID(),cents,method:f.method.value})
+ await payments({ticket,paid:x.paid,total:x.total,id:crypto.randomUUID(),cents,method:f.method.value,...change})
+ if(part)document.dispatchEvent(new Event('fc-stock-changed'))
  if(v!==sessionVersion||!payDialog.open||!form.isConnected)return
  await checkout(ticket)
  paymentLine(payDialog,'p','Saved · '+money(cents)).setAttribute('role','status')
