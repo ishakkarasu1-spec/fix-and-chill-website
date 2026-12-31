@@ -568,10 +568,10 @@ function showParts(sku=''){
  opt.disabled=!ok;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if(ok&&sku===i.sku)opt.selected=true
- if(hits.children.length<6||partSearch.value.trim()){
+ if(partSearch.value.trim()&&hits.children.length<3){
  const b=document.createElement('button')
- b.type='button';b.textContent=(ok?'':'Edit part · ')+opt.textContent;b.dataset.sku=i.sku
- b.onclick=()=>{if(!ok){document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:i.sku}));return}fields.sku.value=i.sku;fields.sku.onchange()}
+ b.type='button';b.disabled=!ok;b.textContent=opt.textContent;b.dataset.sku=i.sku
+ b.onclick=()=>{fields.sku.value=i.sku;fields.sku.onchange()}
  hits.append(b)
  }
  }
@@ -587,7 +587,16 @@ function showParts(sku=''){
  fields.sku.onchange()
  feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
 }
+const reservation=$('#reservation-state')
+function partState(){
+ const choice=fields.sku.selectedOptions[0]
+ reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
+ reservation.textContent=choice?.value?'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.':'No part selected'
+}
+fields.customer.addEventListener('input',partState)
+booking.addEventListener('reset',()=>{reservation.textContent='No part selected';reservation.style.background='#edf4f4'})
 fields.sku.onchange=()=>{
+ partState()
  const price=fields.sku.selectedOptions[0]?.dataset.price
  fields.quote.value=price?(price/100).toFixed(2):''
  for(const b of $('#part-hits').children)b.setAttribute('aria-pressed',String(b.dataset.sku===fields.sku.value))
@@ -598,6 +607,7 @@ async function reloadParts(sku){
  const id=++partEpoch,version=sessionVersion
  $('#part-hits').replaceChildren();$('#part-info').textContent='Loading inventory…'
  resetApproval();forgetTimes();catalog=[];fields.sku.length=1;fields.quote.value=''
+ partState()
  try{
  const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
  if(version!==sessionVersion||id!==partEpoch)return
@@ -624,13 +634,20 @@ booking.onsubmit=async e=>{
   const id=(await plan({...body,action:'part',address:fields.address.value})).ticket
   if(version!==sessionVersion)return
   if(!id)throw Error()
+  const description=fields.sku.selectedOptions[0].textContent.split(' · $')[0]
   booking.reset();catalog=[];fields.sku.length=1;resetApproval();ensureDay();await reloadParts()
+  if(version!==sessionVersion)return
+  reservation.style.background='#ccf5df'
+  reservation.textContent='✓ Last booking · Reserved for '+body.customer+' · '+description
   feedback.textContent='Booked and reserved. Refresh records to see the ticket.'
   document.dispatchEvent(new Event('fc-stock-changed'))
   try{await refresh();if(version===sessionVersion)feedback.textContent='Booked and reserved · '+(rows.find(r=>r.id===id)?.ticket_number||'Saved online')}catch{}
  }catch(err){
   if(['Cancelled','Time off','Outside hours'].includes(err.message)){feedback.textContent='Not booked. Review the appointment time.';return}
-  if(version===sessionVersion)feedback.textContent='Save unconfirmed. Check saved records before changing anything. Retrying unchanged uses the same request ID.'
+  if(version===sessionVersion){
+   reservation.textContent='Reservation unconfirmed · Check Repairs before retrying.'
+   feedback.textContent='Save unconfirmed. Check saved records before changing anything. Retrying unchanged uses the same request ID.'
+  }
  }finally{controls.forEach(n=>n.disabled=false)}
 }
 function cloudView(){
