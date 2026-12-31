@@ -70,3 +70,14 @@ body:has(#workspace:not([hidden])) main{margin:0;padding:16px}
 #lesson-filter,#test-version,#lesson-form textarea{width:100%;max-width:100%;box-sizing:border-box}
 #lessons h3{margin:.4rem 0}
 #training small{color:#36565b}
+
+#approved-booking [hidden]{display:none!important}
+#part-hits,#suggestions,.part-tools,#pick-day{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#part-hits button,#suggestions button{background:#ecf5f3;color:#134746;border:1px solid #c2dbd6;margin:0;padding:.65rem .8rem}
+#part-hits button{flex:1 1 260px;text-align:left;overflow-wrap:anywhere}
+#part-hits button:disabled{background:#f1f2f4;color:#646875;opacity:1}
+#part-hits button[aria-pressed=true],#suggestions button[aria-pressed=true]{background:#106259;color:white}
+#pick-day label{flex:1 1 230px;min-width:0}
+#pick-day{align-items:flex-end;border-top:1px solid #d3e3e0;padding-top:1rem}
+#slot-status{margin:.35rem 0 .75rem}
+#approved-booking input,#approved-booking select{max-width:100%;min-width:0}

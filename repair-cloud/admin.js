@@ -199,7 +199,7 @@ $('#today-btn').onclick=()=>{selected=eastern(Date.now());month=selected.slice(0
 for(const [id,delta] of [['#prev-month',-1],['#next-month',1]])$(id).onclick=()=>{
  const d=new Date(month+'-01T00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);selected=yyyy(d);month=selected.slice(0,7);showVisits()
 }
-$('#date-job').onclick=()=>{choose('new');fields.slot.value=selected+'T09:30';resetApproval();forgetTimes()}
+$('#date-job').onclick=()=>{choose('new');jobDate.value=selected;queueSlots()}
 $('#date-off').onclick=()=>choose('block')
 off.full.onchange=()=>{$('#partial').hidden=off.full.checked}
 off.first.onchange=()=>{if(off.last.value<off.first.value)off.last.value=off.first.value}
@@ -311,7 +311,7 @@ function choose(mode){
  $('#cloud-view').dataset.panel=mode
  calendar.querySelector('details').open=mode==='block'
  switcher.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)))
- if(mode==='new'&&!fields.sku.value)$('#get-parts').click()
+ if(mode==='new'){ensureDay();if(!fields.sku.value)$('#get-parts').click();else queueSlots()}
  if(mode==='list'){showVisits();pendingRequests()}
 }
 switcher.onclick=e=>{if(e.target.dataset.mode)choose(e.target.dataset.mode)}
@@ -433,75 +433,156 @@ function resetApproval(){
  fields.customerOK.checked=fields.ownerOK.checked=false
  requestId=null
 }
-const suggestions=$('#suggestions')
-let optionsVersion=0
-function forgetTimes(){optionsVersion++;suggestions.replaceChildren()}
-booking.addEventListener('reset',forgetTimes)
-$('#available-times').onclick=e=>busy(e.target,async()=>{
- const v=++optionsVersion
- if(!fields.sku.value||!fields.address.value.trim()){
- suggestions.textContent='Choose a stocked part and enter the service address first.';return
+const suggestions=$('#suggestions'),jobDate=$('#job-date'),slotStatus=$('#slot-status'),timePick=$('#job-time')
+let optionsVersion=0,searchDelay
+function ensureDay(){
+ const today=eastern(Date.now())
+ jobDate.min=today
+ if(!jobDate.value)jobDate.value=localET(Date.now()).slice(11)>='17:00'||(new Date(today+'T12:00Z').getUTCDay()===0&&localET(Date.now()).slice(11)>='15:00')?shift(today,1):today
+}
+function forgetTimes(){
+ clearTimeout(searchDelay);optionsVersion++;suggestions.replaceChildren()
+ fields.slot.value='';timePick.value='';timePick.parentElement.hidden=true;timePick.required=false
+ slotStatus.textContent='Select a part, enter a town and choose a date.'
+}
+function queueSlots(){
+ forgetTimes();resetApproval()
+ if(fields.sku.value&&fields.address.value.trim()&&jobDate.value){
+ slotStatus.textContent='Checking calendar…'
+ searchDelay=setTimeout(checkSlots,400)
  }
- suggestions.textContent='Checking stock and schedule…'
+}
+booking.addEventListener('reset',()=>{forgetTimes();$('#part-hits').replaceChildren();$('#part-info').textContent=''})
+async function selectTime(value,b,minutes){
+ fields.slot.value=value;resetApproval()
+ for(const btn of suggestions.children)btn.setAttribute('aria-pressed',String(btn===b))
+ slotStatus.textContent='Selected '+value.replace('T',' ')+' ET · Review checks both drives before booking.'
+ feedback.textContent=''
+ if(!minutes)return
+ const v=optionsVersion
+ const [trip]=await routeCheck(fields.address.value,[fromET(value).toISOString()],minutes)||[]
+ if(v!==optionsVersion||fields.slot.value!==value)return
+ if(!trip){slotStatus.textContent+=' Town estimate only. Verify travel manually.';return}
+ const travel='Google Maps · '+trip.before.minutes+' min / '+trip.before.miles+' mi inbound'+(trip.after?' · '+trip.after.minutes+' min to next stop':'')
+ if(!trip.fits){fields.slot.value='';b.disabled=true;b.setAttribute('aria-pressed','false');resetApproval();slotStatus.textContent=travel+' · Travel conflict. Choose another time.';return}
+ slotStatus.textContent=value.replace('T',' ')+' ET · '+minutes+' min repair · '+travel
+}
+timePick.oninput=()=>{if(timePick.value)selectTime(jobDate.value+'T'+timePick.value);else fields.slot.value=''}
+async function checkSlots(){
+ forgetTimes();resetApproval()
+ const v=optionsVersion,day=jobDate.value,addr=fields.address.value.trim()
+ if(!fields.sku.value||!addr||!day)return
+ if(day<eastern(Date.now())){slotStatus.textContent='Choose today or a future date.';return}
+ if(/rehobith/i.test(addr)){
+ slotStatus.textContent='Check the spelling and town. '
+ const fix=document.createElement('button');fix.type='button';fix.textContent='Use Rehoboth Beach, DE for travel'
+ fix.onclick=()=>{fields.address.value=addr.replace(/rehobith/ig,'Rehoboth')+', Rehoboth Beach, DE';queueSlots()}
+ suggestions.append(fix);return
+ }
+ slotStatus.textContent='Checking calendar and inventory…'
  try{
- const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:fields.address.value,earliest:fields.slot.value?fromET(fields.slot.value).toISOString():new Date().toISOString()})
+ const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
  if(v!==optionsVersion)return
- if(d.refresh){resetApproval();catalog=[];fields.quote.value='';fields.sku.length=1;suggestions.textContent='Stock or pricing changed. Refresh parts.';return}
- if(d.manual){suggestions.textContent='Enter a preferred time and verify travel and repair duration on review.';return}
- const trips=await routeCheck(fields.address.value,d.times,d.minutes)
- if(v!==optionsVersion)return
- if(trips)d.times=d.times.filter((t,i)=>trips[i].fits)
- suggestions.textContent=(trips?'Google Maps · traffic estimate · ':'Town estimate · no live traffic · ')+(d.times.length?d.available+' available · '+d.minutes+' min · Select a time to review: ':'No verified time in these suggestions. Try a later start or another date.')
- for(const t of d.times){
- const b=document.createElement('button'),date=new Date(t)
- b.type='button';b.textContent=date.toLocaleString()
- b.onclick=()=>{fields.slot.value=localET(date);resetApproval();feedback.textContent='Review the selected time before booking.'}
+ if(d.refresh){await reloadParts();slotStatus.textContent='Stock changed. Check the part and price again.';return}
+ if(d.manual){
+ timePick.parentElement.hidden=false;timePick.required=true
+ timePick.max=new Date(day+'T12:00Z').getUTCDay()===0?'14:59':'16:59'
+ slotStatus.textContent=d.unknownTown?'Town not recognized. Include city and state or enter a time for manual route review.':'Enter a time. Confirm the repair duration and travel in Review.'
+ return
+ }
+ const slots=d.times.filter(t=>eastern(t)===day)
+ if(!slots.length){slotStatus.textContent='No openings on this date. Select a different day.';return}
+ slotStatus.textContent=d.minutes+' min repair · Eastern time · Calendar and town travel checked. Google Maps checks the selected visit at review.'
+ for(const t of slots){
+ const b=document.createElement('button')
+ b.type='button';b.textContent=new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
+ b.dataset.time=localET(t);b.onclick=()=>selectTime(localET(t),b,d.minutes)
  suggestions.append(b)
  }
- }catch{if(v===optionsVersion)suggestions.textContent='Could not verify stock or times. Please retry.'}
-})
+ }catch{if(v===optionsVersion)slotStatus.textContent='Could not check availability. Retry with Refresh times.'}
+}
+$('#available-times').onclick=checkSlots
+$('#job-next').onclick=()=>{ensureDay();jobDate.value=shift(jobDate.value,1);queueSlots()}
+jobDate.onchange=queueSlots
+fields.address.oninput=queueSlots
 booking.oninput=e=>{
- if(e.target.type!=='checkbox')forgetTimes()
  if(e.target.type!=='checkbox'){resetApproval();feedback.textContent=''}
 }
-let catalog=[],partEpoch=0
+function expanded(s){return s.toLowerCase().replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/\s+/g,' ').trim()}
+function fullModel(i){
+ const s=expanded(i.model)
+ return i.brand==='Apple'&&/^(iphone\s*)?1[1-9] pro max$/.test(s)?'iPhone '+s.match(/\d+/)[0]+' Pro Max':i.model
+}
+let catalog=[],partEpoch=0,syncingJob=false
+async function updateJob(){
+ if(syncingJob||document.hidden||booking.hidden||$('#workspace').hidden||$('#cloud-view').dataset.panel!=='new'||document.querySelector('dialog[open]')||fields.sku.disabled)return
+ syncingJob=true
+ const id=partEpoch,v=optionsVersion
+ try{
+ const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ if(id!==partEpoch||v!==optionsVersion||booking.hidden||fields.sku.disabled||document.querySelector('dialog[open]'))return
+ if(JSON.stringify(items)!==JSON.stringify(catalog)){
+ catalog=items;showParts(fields.sku.value)
+ $('#part-info').textContent='Inventory updated. Recheck the selected part and customer price.'
+ return
+ }
+ if(!fields.sku.value||!fields.address.value.trim()||!jobDate.value||timePick.required||!suggestions.querySelector("[data-time]"))return
+ const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:fields.address.value,earliest:fromET(jobDate.value+'T09:30').toISOString()})
+ if(id!==partEpoch||v!==optionsVersion||booking.hidden||fields.sku.disabled||document.querySelector('dialog[open]'))return
+ if(d.refresh||d.times&&d.times.map(localET).join()!==Array.from(suggestions.children,b=>b.dataset.time).join())queueSlots()
+ }catch{if(v===optionsVersion)feedback.textContent='Live refresh unavailable. Check stock and times before booking.'}
+ finally{syncingJob=false}
+}
+setInterval(updateJob,30000)
+document.addEventListener('visibilitychange',updateJob)
 const partSearch=$('#part-search')
 function showParts(sku=''){
  fields.sku.length=1
- const words=partSearch.value.toLowerCase().trim().split(/\s+/)
+ const hits=$('#part-hits');hits.replaceChildren()
+ const words=expanded(partSearch.value).split(/\s+/)
  for(const i of catalog){
  const free=i.on_hand-i.reserved
- const name=[i.brand,i.model,i.part,i.quality,i.sku].filter(Boolean).join(' · ')
- if(!words.every(w=>name.toLowerCase().includes(w))||i.offer==='Disabled')continue
+ const name=[i.brand,fullModel(i),i.part,i.quality,i.sku].filter(Boolean).join(' · ')
+ if(!words.every(w=>expanded(name).includes(w))||i.offer==='Disabled')continue
  const ok=i.offer==='Stock'&&free>0&&i.repair_cents>0
  const opt=new Option(name+' · '+(i.repair_cents?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+(ok?free+' available':i.offer==='Order'?'Special order':i.offer==='Review'?'Review required':'Unavailable'),i.sku)
  opt.disabled=!ok;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if(ok&&sku===i.sku)opt.selected=true
+ if(hits.children.length<6){
+ const b=document.createElement('button')
+ b.type='button';b.disabled=!ok;b.textContent=opt.textContent;b.dataset.sku=i.sku
+ b.onclick=()=>{fields.sku.value=i.sku;fields.sku.onchange()}
+ hits.append(b)
  }
+ }
+ $('#part-info').textContent=fields.sku.length===1?'No results. Try a model or add a part.':(fields.sku.length-1)+' matches · Select a part below. Only Stock items with free units can be reserved.'
  fields.sku.onchange()
  feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
 }
 fields.sku.onchange=()=>{
  const price=fields.sku.selectedOptions[0]?.dataset.price
  fields.quote.value=price?(price/100).toFixed(2):''
- resetApproval();forgetTimes()
+ for(const b of $('#part-hits').children)b.setAttribute('aria-pressed',String(b.dataset.sku===fields.sku.value))
+ queueSlots()
 }
 partSearch.oninput=()=>showParts()
 async function reloadParts(sku){
  const id=++partEpoch,version=sessionVersion
+ $('#part-hits').replaceChildren();$('#part-info').textContent='Loading inventory…'
  resetApproval();forgetTimes();catalog=[];fields.sku.length=1;fields.quote.value=''
  try{
  const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
  if(version!==sessionVersion||id!==partEpoch)return
  catalog=items;showParts(sku)
- }catch{feedback.textContent='Inventory unavailable. Refresh parts to retry.'}
+ }catch{$('#part-info').textContent=feedback.textContent='Inventory unavailable. Refresh parts to retry.'}
 }
 $('#get-parts').onclick=()=>reloadParts()
 document.addEventListener('fc-part-added',e=>{partSearch.value='';reloadParts(e.detail.sku)})
 booking.onsubmit=async e=>{
  e.preventDefault()
  const version=sessionVersion
+ if(!fields.slot.value||fields.slot.value.slice(0,10)!==jobDate.value){feedback.textContent='Choose an available time before review.';slotStatus.scrollIntoView({block:'center'});return}
  const time=fromET(fields.slot.value)
  if(!(time>Date.now())||!fields.customer.value.trim()||!/^\d{7,15}$/.test(fields.phone.value.replace(/\D/g,''))){
   feedback.textContent='Enter a name, phone number and future appointment.';return
@@ -509,18 +590,19 @@ booking.onsubmit=async e=>{
  if(!booking.reportValidity()||booking.querySelector('[type=submit]').disabled)return
  requestId??=crypto.randomUUID()
  const body={customer_price:Math.round(fields.quote.valueAsNumber*100),req:requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
- const controls=Array.from(fields)
+ const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  feedback.textContent='Saving ticket and reservation…'
  try{
   const id=(await plan({...body,action:'part',address:fields.address.value})).ticket
   if(version!==sessionVersion)return
   if(!id)throw Error()
-  booking.reset();catalog=[];fields.sku.length=1;resetApproval()
+  booking.reset();catalog=[];fields.sku.length=1;resetApproval();ensureDay();await reloadParts()
   feedback.textContent='Booked and reserved. Refresh records to see the ticket.'
   document.dispatchEvent(new Event('fc-stock-changed'))
   try{await refresh();if(version===sessionVersion)feedback.textContent='Booked and reserved · '+(rows.find(r=>r.id===id)?.ticket_number||'Saved online')}catch{}
- }catch{
+ }catch(err){
+  if(['Cancelled','Time off','Outside hours'].includes(err.message)){feedback.textContent='Not booked. Review the appointment time.';return}
   if(version===sessionVersion)feedback.textContent='Save unconfirmed. Check saved records before changing anything. Retrying unchanged uses the same request ID.'
  }finally{controls.forEach(n=>n.disabled=false)}
 }
