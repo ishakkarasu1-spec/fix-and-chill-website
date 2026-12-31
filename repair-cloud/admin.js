@@ -377,6 +377,27 @@ async function showFinance(v){
  historyBox(finance,d.history).open=!!expanded
  }catch{if(v===dashboardVersion)finance.textContent='Payments unavailable. Refresh to retry.'}
 }
+const finished=s=>['Repair Finished','Repair Completed','Delivered'].includes(s)
+function paymentLabel(s){
+ return finished(s)?'Checkout':['Cancelled','Refunded'].includes(s)?'Payment history & refunds':'Partial Payment / Payments'
+}
+const editorPay=document.createElement('div')
+form.elements.customer_price.closest('label').after(editorPay)
+function editorPayments(r){
+ editorPay.replaceChildren()
+ if(!r){editorPay.textContent='Save this repair before recording a payment.';return}
+ const b=paymentLine(editorPay,'button',paymentLabel(r.status))
+ b.type='button'
+ b.onclick=()=>busy(b,async()=>{
+ const field=form.elements.customer_price
+ if((field.value===''?null:Math.round(field.valueAsNumber*100))!==(r.private_data?.price_cents??null)||form.elements.status.value!==r.status){
+ alert('Save the repair price and status before opening payments.');return
+ }
+ await checkout(r.id)
+ })
+ paymentLine(editorPay,'small',' Payments never close a repair. Select Repair Done and save to finish.')
+}
+editorPayments(null)
 async function checkout(ticket){
  const v=sessionVersion,d=await payments({ticket})
  if(v!==sessionVersion)return
@@ -386,7 +407,8 @@ async function checkout(ticket){
  payDialog.replaceChildren()
  const close=paymentLine(payDialog,'button','Close')
  close.className='secondary';close.onclick=()=>payDialog.close()
- paymentLine(payDialog,'h2','Checkout · '+x.number)
+ paymentLine(payDialog,'h2',(finished(x.status)?'Checkout':'Payments')+' · '+x.number)
+ paymentLine(payDialog,'p','Repair status: '+statusLabel(x.status)+' · Recording a payment does not change this status.')
  paymentLine(payDialog,'p','Repair total '+(x.total==null?'not set':money(x.total))+' · Net paid '+money(x.paid))
  paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?'Paid':(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
  if(!x.entries&&!x.current_record)paymentLine(payDialog,'p','Older ticket. Verify previous payments before recording any balance.')
@@ -396,19 +418,23 @@ async function checkout(ticket){
  const f=form.elements,submit=form.querySelector('button')
  const canPay=due>0&&!['Cancelled','Refunded'].includes(x.status)
  if(canPay||x.paid>0)payDialog.append(form)
- f.kind.options[0].disabled=!canPay;f.kind.options[1].disabled=!x.paid
- f.kind.selectedIndex=canPay?0:1
+ f.kind.options[0].textContent='Partial Payment'
+ f.kind.add(new Option('Pay remaining balance'))
+ f.kind.options[0].disabled=!canPay||due<=1;f.kind.options[1].disabled=!x.paid
+ f.kind.options[2].disabled=!canPay
+ f.kind.selectedIndex=canPay?(finished(x.status)||due<=1?2:0):1
  f.kind.onchange=()=>{
  const refund=f.kind.selectedIndex===1
- f.amount.max=((refund?x.paid:due)/100).toFixed(2)
- f.amount.value=refund?'':f.amount.max
+ f.amount.readOnly=f.kind.selectedIndex===2
+ f.amount.max=((refund?x.paid:due-(f.amount.readOnly?0:1))/100).toFixed(2)
+ f.amount.value=f.amount.readOnly?f.amount.max:''
  submit.textContent=refund?'Record refund':'Record payment'
  }
  f.kind.onchange()
  form.onsubmit=async e=>{
  e.preventDefault()
  if(submit.disabled)return
- const cents=Math.round(f.amount.valueAsNumber*100)*(f.kind.selectedIndex?-1:1)
+ const cents=Math.round(f.amount.valueAsNumber*100)*(f.kind.selectedIndex===1?-1:1)
  if(!confirm('Record '+f.kind.value+' · '+money(Math.abs(cents))+' · '+f.method.value+' for '+x.number+'?'))return
  submit.disabled=true
  try{
@@ -897,7 +923,7 @@ function updateEmail(){
 $('#recipient-email').addEventListener('input',updateEmail);
 $('#create-ticket').onclick=()=>{clear();$('#editor').hidden=false;$('#editor').scrollIntoView();form.elements.ticket_number.focus()}
 $('#close-editor').onclick=()=>{$('#editor').hidden=true;clear()}
-function clear(){$('#editor').hidden=true;resetShare();form.reset();editing=null;sourceId=null;$('#editor-title').textContent='New repair record';$('#links').hidden=true;$('#tracking-link').value='';}
+function clear(){editorPayments(null);$('#editor').hidden=true;resetShare();form.reset();editing=null;sourceId=null;$('#editor-title').textContent='New repair record';$('#links').hidden=true;$('#tracking-link').value='';}
 function lock(){payDialog.close();payDialog.replaceChildren();finance.replaceChildren();dashboardVersion++;FC_SESSION.clear();accessToken='';rows=[];$('#ticket-search').value='';$('#search-count').textContent='';$('#tickets').replaceChildren();$('#workspace').hidden=true;$('#login').hidden=false;clear();}
 async function api(path,method='GET',body,auth=true){
  const headers={apikey:cfg.publishableKey,'Content-Type':'application/json'};
@@ -914,7 +940,7 @@ async function busy(button,fn){button.disabled=true;try{await fn();}catch(e){not
 function statusLabel(s){return s==='Repair Finished'?'Repair Done':s}
 statuses.forEach(s=>{
  const opt=new Option(statusLabel(s),s)
- opt.hidden=['Repair Completed','Delivered'].includes(s)
+ opt.hidden=['Repair Completed','Delivered','Refunded'].includes(s)
  form.elements.status.add(opt)
 })
 $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
@@ -922,7 +948,7 @@ $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitt
  try{const admins=await api('/rest/v1/fc_admins?select=user_id&user_id=eq.'+encodeURIComponent(result.user.id));if(!admins.length)throw Error('This account is not authorized to manage repairs.');await refresh();loadLocal();$('#login').hidden=true;$('#workspace').hidden=false;note('Signed in. Updates are saved online.');}catch(err){lock();throw err;}
  });});
 $('#logout').addEventListener('click',()=>{const token=accessToken;lock();note('Signed out of this page.');if(token)fetch(cfg.projectUrl+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+token}}).catch(()=>{});});
-function edit(r){clear();form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
+function edit(r){clear();editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
 async function refresh(){
  rows=await api('/rest/v1/fc_repair_tickets?select=id,source_id,ticket_number,device,status,estimated_completion,public_message,tracking_enabled,tracking_expires_at,updated_at,private_data&order=updated_at.desc');
  renderTickets();cloudView();dashboard();if(finder.value)findPeople();
@@ -1008,7 +1034,7 @@ function renderTickets(){
  }]]){
  const b=document.createElement('button');b.textContent=label;b.className=label==='Delete ticket'?'danger':'secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
  }
- const pay=paymentLine(card,'button','Checkout')
+ const pay=paymentLine(card,'button',paymentLabel(r.status))
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
  ticketParts(card,r);$('#tickets').append(card);
  });
@@ -1016,7 +1042,7 @@ function renderTickets(){
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
  const record=Object.fromEntries(['ticket_number','device','status','estimated_completion','public_message'].map(k=>[k,form.elements[k].value.trim()]));if(!record.ticket_number||!record.device)throw Error('Ticket number and device are required.');record.device=FC_FORMAT.combined(record.device,form.elements.repair_type.value.trim());if(sourceId)record.source_id=sourceId;record.private_data={...(rows.find(r=>r.id===editing)?.private_data||{}),...Object.fromEntries(['customer_name','customer_phone','customer_email'].map(k=>[k,form.elements[k].value.trim()]))};
  if(form.elements.customer_price.value!=='')record.private_data.price_cents=Math.round(form.elements.customer_price.valueAsNumber*100)
- const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
+ const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;editorPayments(saved[0]);$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
  });});
 function loadLocal(){
  const list=$('#local-tickets');list.replaceChildren(new Option('Choose a ticket',''));localTickets=[];
