@@ -16,6 +16,7 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <div id="review" hidden><h3>Review changes</h3><div id="diff"></div><button id="confirmStock">Save to cloud</button><button id="discard" class="secondary">Discard</button></div>
 <label>Find parts<input type="search" placeholder="Model, part or SKU"></label>
 <label class="check-row"><input type="checkbox"> Low stock only</label>
+<label class="check-row"><input type="checkbox" id="removed-stock"> Deleted / disabled parts only</label>
 <div id="counts"></div><div id="parts"></div></fieldset>
 <p id="stockNote" role="status"></p></details>`;
 workspace.querySelector('#reload').after(box);
@@ -72,10 +73,22 @@ function edit(item){
  quality();if(item)f.quality.value=item.quality;
  form.hidden=false;form.scrollIntoView({block:'start'});
 }
+const removed=$('#removed-stock')
+function normalizePart(text){
+ return text.toLowerCase().replace(/ı/g,'i').replace(/[^a-z0-9]+/g,' ')
+ .replace(/iphone\s*(\d+)/g,'iphone $1').replace(/(\d+)\s*pm\b/g,'$1 pro max').replace(/promax/g,'pro max').trim()
+}
 function render(){
  const list=$('#parts');list.replaceChildren();
- const found=items.filter(r=>(!low.checked||r.on_hand-r.reserved<=r.low_alert)&&[r.model,r.sku,r.brand,r.part,r.quality].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));
- $('#counts').textContent=found.length+' of '+items.length+' parts';
+ const words=normalizePart(search.value).split(/ +/)
+ const pool=items.filter(r=>(r.offer==='Disabled')===removed.checked)
+ const found=pool.filter(r=>{
+ if(low.checked&&r.on_hand-r.reserved>r.low_alert)return false
+ const model=r.brand==='Apple'&&/^\s*\d/.test(r.model)?'iPhone '+r.model:r.model
+ const key=normalizePart([model,r.sku,r.brand,r.part,r.quality,r.plp_sku,r.ms_sku].join(' '))
+ return words.every(w=>key.includes(w)||key.replaceAll(' ','').includes(w))
+ })
+ $('#counts').textContent=found.length+' of '+pool.length+' parts'+(low.checked?' · Low stock filter active':'')+(removed.checked?' · Deleted / disabled':'')+(found.length?'':' · No matches. Clear filters or add a part.')
  for(const r of found){
  const card=node('article','',list),free=r.on_hand-r.reserved;
  node('strong',r.model+' · '+r.part,card);
@@ -84,6 +97,18 @@ function render(){
  node('div',r.on_hand+' on hand · '+r.reserved+' held · '+free+' free',card);
  if(free<=r.low_alert)node('strong','Low stock ',card);
  node('button','Edit',card).onclick=()=>edit(r);
+ const del=node('button',removed.checked?'Restore':'Delete',card)
+ del.style.background=removed.checked?'#326965':'#a32d35'
+ del.disabled=r.reserved>0&&!removed.checked
+ if(del.disabled)del.title='Release reserved units first.'
+ del.onclick=async()=>{
+ if(pending.length||!form.hidden){alert('Save or cancel the open changes first.');return}
+ const restoring=r.offer==='Disabled'
+ if(!confirm(r.model+' · '+r.part+' · '+r.sku+'\n'+(restoring?'Restore to Review?':'Remove from active inventory and new repairs? History is kept. You can restore this part.')))return
+ const values=D.values(r);values[12]=restoring?'Review':'Disabled'
+ try{await load(D.validate([values],items))}catch(e){alert(e.message)}
+ }
+ if(removed.checked)continue
  for(const delta of [1,-1]){
  const btn=node('button',delta>0?'+1':'−1',card)
  btn.disabled=delta<0&&free<=0
@@ -197,7 +222,9 @@ document.querySelector('#new-part').onclick=()=>repairPart()
 document.addEventListener('fc-edit-part',e=>repairPart(e.detail))
 document.addEventListener('fc-model-part',e=>repairPart(null,e.detail))
 $('#addStock').onclick=()=>edit();
-low.onchange=search.oninput=render;
+low.onchange=()=>{if(low.checked)removed.checked=false;render()}
+removed.onchange=()=>{low.checked=false;render()}
+search.oninput=()=>{low.checked=false;render()}
 $('#exportStock').onclick=()=>{
  const csv=[D.labels,...items.map(D.values)].map(row=>row.map(v=>'"'+v.replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
