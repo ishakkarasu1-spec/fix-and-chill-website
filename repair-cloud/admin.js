@@ -288,6 +288,12 @@ async function plan(p){
  f.minutes.readOnly=true
  if(!trip.fits)dialog.querySelector('button').disabled=true
  }
+ if(!verified||!/[0-9]/.test(r.address||'')){
+ const review=document.createElement('label'),ack=document.createElement('input')
+ ack.type='checkbox';ack.required=true;ack.style.width='auto'
+ review.append(ack,verified?' Town estimate only. I verified the exact destination and travel time.':' Live route unavailable. I checked the address and drive times manually.')
+ dialog.querySelector('small').after(review)
+ }
  f.inbound.value=r.inbound??''
  f.outbound.value=r.outbound??''
  f.outbound.required=!!r.next;f.outbound.parentElement.hidden=!r.next
@@ -495,6 +501,7 @@ async function dashboard(){
 setInterval(()=>{if(!document.hidden&&location.hash==='#dashboard')dashboard()},60000)
 let opening=false
 $('#start-job').onclick=e=>{
+ if(continuing&&e.isTrusted){booking.reset();fields.sku.length=1}
  e.preventDefault()
  if(location.hash==='#appointments'){choose('new');booking.scrollIntoView()}
  else{opening=true;location.hash='appointments'}
@@ -604,9 +611,17 @@ function forgetTimes(){
  fields.slot.value='';timePick.value='';timePick.parentElement.hidden=true;timePick.required=false
  slotStatus.textContent='Select a part, enter a town and choose a date.'
 }
+let continuing=null
+const isOrder=()=>fields.sku.selectedOptions[0]?.dataset.offer==='Order'
+function orderMode(on){
+ for(const el of [$('#pick-day'),slotStatus.parentElement,fields.customerOK.parentElement,fields.ownerOK.parentElement])el.style.display=on?'none':''
+ for(const el of [jobDate,fields.customerOK,fields.ownerOK,fields.address])el.required=!on
+ $('#order-note').hidden=!on
+ booking.querySelector('[type=submit]').textContent=on?'Save order · schedule later':'Review & reserve'
+}
 function queueSlots(){
  forgetTimes();resetApproval()
- if(fields.sku.value&&fields.address.value.trim()&&jobDate.value){
+ if(!isOrder()&&fields.sku.value&&fields.address.value.trim()&&jobDate.value){
  slotStatus.textContent='Checking calendar…'
  searchDelay=setTimeout(checkSlots,400)
  }
@@ -629,6 +644,7 @@ async function selectTime(value,b,minutes){
 }
 timePick.oninput=()=>{if(timePick.value)selectTime(jobDate.value+'T'+timePick.value);else fields.slot.value=''}
 async function checkSlots(){
+ if(isOrder())return
  forgetTimes();resetApproval()
  const v=optionsVersion,day=jobDate.value,addr=fields.address.value.trim()
  if(!fields.sku.value||!addr||!day)return
@@ -670,7 +686,22 @@ async function checkSlots(){
 $('#available-times').onclick=checkSlots
 $('#job-next').onclick=()=>{ensureDay();jobDate.value=shift(jobDate.value,1);queueSlots()}
 jobDate.onchange=queueSlots
-fields.address.oninput=queueSlots
+const towns=['Bethany Beach, DE','Dagsboro, DE','Delmar, DE','Delmar, MD','Dewey Beach, DE','Fenwick Island, DE','Georgetown, DE','Laurel, DE','Lewes, DE','Millsboro, DE','Millville, DE','Milton, DE','Ocean View, DE','Rehoboth Beach, DE','Seaford, DE','Selbyville, DE','Berlin, MD','Bishopville, MD','Cambridge, MD','Fruitland, MD','Ocean City, MD','Ocean Pines, MD','Pocomoke City, MD','Princess Anne, MD','Salisbury, MD','Snow Hill, MD']
+const townHits=document.createElement('div')
+fields.address.parentElement.after(townHits)
+fields.address.autocomplete='off'
+booking.addEventListener('reset',()=>townHits.replaceChildren())
+fields.address.oninput=()=>{
+ townHits.replaceChildren()
+ const q=fields.address.value.trim().toLowerCase().replace(/,? delaware$/,', de').replace(/,? maryland$/,', md')
+ if(q)for(const town of towns.filter(t=>t.toLowerCase().startsWith(q))){
+ const b=document.createElement('button')
+ b.type='button';b.className='secondary';b.textContent=town
+ b.onclick=()=>{fields.address.value=town;townHits.replaceChildren();queueSlots()}
+ townHits.append(b)
+ }
+ queueSlots()
+}
 booking.oninput=e=>{
  if(e.target.type!=='checkbox'){resetApproval();feedback.textContent=''}
 }
@@ -706,17 +737,18 @@ function showParts(sku=''){
  fields.sku.length=1
  const hits=$('#part-hits');hits.replaceChildren()
  const words=expanded(partSearch.value).split(/\s+/)
+ hits.style.maxHeight='240px';hits.style.overflowY='auto'
  const rank=i=>i.offer==='Stock'&&i.on_hand>i.reserved&&i.repair_cents>0?0:i.on_hand>i.reserved?1:2
  for(const i of [...catalog].sort((a,b)=>rank(a)-rank(b))){
  const free=i.on_hand-i.reserved
  const name=[i.brand,fullModel(i),i.part,i.quality,i.sku].filter(Boolean).join(' · ')
- if(!words.every(w=>expanded(name).includes(w))||i.offer==='Disabled')continue
+ if(!words.every(w=>/^\d+$/.test(w)?expanded(fullModel(i)).match(/\d+/g)?.includes(w):expanded(name).includes(w))||i.offer==='Disabled')continue
  const ok=i.offer==='Stock'&&free>0&&i.repair_cents>0
  const opt=new Option(name+' · '+(i.repair_cents?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+(ok?free+' available':i.offer==='Order'?'Special order':i.offer==='Review'?'Review required':'Unavailable'),i.sku)
- opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
+ opt.dataset.offer=i.offer;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
- if(ok&&sku===i.sku)opt.selected=true
- if(partSearch.value.trim()&&hits.children.length<3){
+ if((ok||i.offer==="Order"&&i.repair_cents>0)&&sku===i.sku)opt.selected=true
+ if(partSearch.value.trim()&&!sku){
  const b=document.createElement('button')
  b.type='button';b.textContent=opt.textContent;b.dataset.sku=i.sku
  b.onclick=()=>openRepairPart(i.sku)
@@ -731,9 +763,9 @@ function showParts(sku=''){
  add.onclick=()=>document.dispatchEvent(new CustomEvent('fc-model-part',{detail:label}))
  hits.append(add)
  }
- $('#part-info').textContent=fields.sku.length===1?'No saved matches. Add a part or save the Excel preview to cloud.':(fields.sku.length-1)+' matches · Select a part below. Only Stock items with free units can be reserved.'
+ $('#part-info').textContent=fields.sku.length===1?'No saved matches. Add a part or save the Excel preview to cloud.':(fields.sku.length-1)+' matches · Type to filter, then click a result. Orders can be scheduled later.'
  fields.sku.onchange()
- feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
+ feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':''
 }
 const reservation=$('#reservation-state')
 function openRepairPart(sku){
@@ -743,11 +775,16 @@ function openRepairPart(sku){
 }
 function partState(){
  const choice=fields.sku.selectedOptions[0]
+ orderMode(isOrder())
+ if(choice?.value){
+ reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number:isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.')
+ reservation.style.background='#fff2ce';return
+ }
  reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
  reservation.textContent=choice?.value?'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.':'No part selected'
 }
 fields.customer.addEventListener('input',partState)
-booking.addEventListener('reset',()=>{reservation.textContent='No part selected';reservation.style.background='#edf4f4'})
+booking.addEventListener('reset',()=>{continuing=null;orderMode(false);reservation.textContent='No part selected';reservation.style.background='#edf4f4'})
 fields.sku.onchange=e=>{
  if(e&&fields.sku.value)return openRepairPart(fields.sku.value)
  partState()
@@ -757,6 +794,7 @@ fields.sku.onchange=e=>{
  queueSlots()
 }
 partSearch.oninput=()=>showParts()
+partSearch.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#part-hits button')?.click()}}
 async function reloadParts(sku){
  const id=++partEpoch,version=sessionVersion
  $('#part-hits').replaceChildren();$('#part-info').textContent='Loading inventory…'
@@ -769,10 +807,31 @@ async function reloadParts(sku){
  }catch{$('#part-info').textContent=feedback.textContent='Inventory unavailable. Refresh parts to retry.'}
 }
 $('#get-parts').onclick=()=>reloadParts()
-document.addEventListener('fc-part-added',e=>{partSearch.value='';reloadParts(e.detail.sku)})
+document.addEventListener('fc-part-added',e=>{partSearch.value=e.detail.sku;reloadParts(e.detail.sku)})
 booking.onsubmit=async e=>{
  e.preventDefault()
  const version=sessionVersion
+ if(!fields.sku.value){feedback.textContent='Search and select a part first.';partSearch.focus();return}
+ if(continuing&&(isOrder()||fields.sku.value!==continuing.private_data.order_sku)){alert('Select the received stock item for this ticket.');return}
+ if(isOrder()){
+ const customer=fields.customer.value.trim(),phone=fields.phone.value.trim()
+ if(!customer||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))){feedback.textContent='Enter a name and valid phone number.';return}
+ const p={req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:fields.preference.value.trim(),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
+ const controls=Array.from(fields).filter(n=>!n.disabled)
+ controls.forEach(n=>n.disabled=true)
+ try{
+ const number=await api('/rest/v1/rpc/fc_special_order','POST',{p})
+ if(version!==sessionVersion)return
+ booking.reset();fields.sku.length=1;resetApproval();ensureDay()
+ await reloadParts()
+ if(version!==sessionVersion)return
+ reservation.style.background='#ccf5df'
+ reservation.textContent=feedback.textContent='✓ '+number+' · Item Ordered for '+customer+' · No appointment or deposit. See Repairs.'
+ await refresh().catch(()=>{})
+ }catch{if(version===sessionVersion)feedback.textContent='Order not confirmed. Check Repairs and refresh inventory before retrying.'}
+ finally{controls.forEach(n=>n.disabled=false)}
+ return
+ }
  if(!fields.slot.value||fields.slot.value.slice(0,10)!==jobDate.value){feedback.textContent='Choose an available time before review.';slotStatus.scrollIntoView({block:'center'});return}
  const time=fromET(fields.slot.value)
  if(!(time>Date.now())||!fields.customer.value.trim()||!/^\d{7,15}$/.test(fields.phone.value.replace(/\D/g,''))){
@@ -780,7 +839,7 @@ booking.onsubmit=async e=>{
  }
  if(!booking.reportValidity()||booking.querySelector('[type=submit]').disabled)return
  requestId??=crypto.randomUUID()
- const body={customer_price:Math.round(fields.quote.valueAsNumber*100),req:requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
+ const body={customer_price:Math.round(fields.quote.valueAsNumber*100),req:continuing?.id||requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  feedback.textContent='Saving ticket and reservation…'
@@ -1053,6 +1112,25 @@ function renderTickets(){
  if(!matches.length){$('#tickets').textContent='No matching repair records.';return;}
  matches.forEach(r=>{
  const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
+ if(r.private_data?.order_sku){
+ const d=r.private_data,info=document.createElement('p')
+ info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note,!d.appointment&&r.status!=='Cancelled'?'No appointment booked':''].filter(Boolean).join(' · ')
+ card.append(info)
+ if(r.status==='Item Received'&&!d.appointment){
+ const btn=document.createElement('button');btn.textContent='Schedule received part'
+ btn.onclick=async()=>busy(btn,async()=>{
+ const list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ const i=list.find(x=>x.sku===d.order_sku)
+ if(!i||i.offer!=='Stock'||i.on_hand<=i.reserved||!i.repair_cents){alert('In Inventory, update '+d.order_sku+' with the actual quantity received and choose Stock. Then schedule here.');return}
+ booking.reset();continuing=r
+ fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.address.value=d.service_address||''
+ partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
+ fields.quote.value=(d.price_cents/100).toFixed(2)
+ $('#start-job').click()
+ })
+ card.append(btn)
+ }
+ }
  for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],['Delete ticket',async()=>{
  if(!confirm('Permanently delete '+r.ticket_number+'? Its tracking link will stop working. This cannot be undone.'))return
  const result=await api('/rest/v1/rpc/fc_delete_ticket','POST',{ticket:r.id,expected:r.updated_at,number_text:r.ticket_number})

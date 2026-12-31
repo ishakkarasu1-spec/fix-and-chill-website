@@ -190,7 +190,7 @@ form.onsubmit=e=>{
  if($('fieldset').disabled)return
  const [part]=D.validate(data,items)
  const old=items.find(i=>i.sku===part.sku)
- if(part.offer!=='Stock'||part.on_hand<=old.reserved)throw Error('Choose Stock with an available unit and a repair price. No part assigned.')
+ if(!part.repair_cents||part.offer!=='Order'&&(part.offer!=='Stock'||part.on_hand<=old.reserved))throw Error('Set a repair price and choose Order or available Stock. No part assigned.')
  if(D.values(old).every((v,i)=>v===D.values(part)[i])){
  cancel();document.dispatchEvent(new CustomEvent('fc-part-added',{detail:part}))
  }else load([part])
@@ -256,7 +256,7 @@ async function repairPart(sku,model){
  edit(item,true);if(!item)f.offer.value='Stock'
  if(item){
  form.querySelector('button').textContent='Save & assign to repair'
- form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Stock is reserved at booking.'
+ form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Order needs no stock or appointment.'
  }
  if(model){f.model.value=model;f.on_hand.value='';quality()}
  $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
