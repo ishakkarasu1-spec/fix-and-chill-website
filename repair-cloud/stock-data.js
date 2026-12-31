@@ -4,6 +4,7 @@ const fields='sku brand model part quality on_hand repair_cents cost_cents low_a
 const labels='SKU|Brand|Model|Part|Quality|On hand|Repair USD|Cost USD|Low alert|PLP SKU|MobileSentrix SKU|Revision|Offer'.split('|');
 const options={brand:['Apple','Samsung'],part:['Screen','Battery','Charging Port','Back Glass'],offer:['Review','Stock','Order','Disabled']};
 function grades(b,m,p){
+ if(!options.brand.includes(b)||!options.part.includes(p))return ['Other','Aftermarket','Original Quality'];
  if(b==='Samsung')return p==='Screen'?['Aftermarket Soft OLED','Original Quality']:p==='Back Glass'?[]:['Aftermarket','Original Quality','Other'];
  if(/^ipad/i.test(m))return p==='Screen'?['Digitizer','LCD','Display Assembly']:[];
  if(p==='Back Glass')return /^iPhone (14( Plus)?|1[56]( Plus| Pro( Max)?)?|16e|17(e| Pro( Max)?)?|18 Pro( Max)?|Air|Duo)$/.test(m)?['Non-laser']:[];
@@ -11,16 +12,22 @@ function grades(b,m,p){
 }
 function values(r){return fields.map(k=>r[k]==null?'':k.endsWith('_cents')?(r[k]/100).toFixed(2):String(r[k]))}
 function validate(rows,items){
- if(!rows.length||rows.length>500)throw Error('Use 1–500 rows.');
+ if(!rows.length)throw Error('No parts found. Fill the Inventory sheet below the headers before uploading.');
+ if(rows.length>500)throw Error('Found '+rows.length+' rows. Upload at most 500 at a time.');
  const seen=new Set(), variants=new Set();
  return rows.map((row,i)=>{
  const fail=s=>{throw Error('Item '+(i+1)+' • '+s)};
  if(row.length!==fields.length)fail('Expected 13 columns.');
  const r=Object.fromEntries(fields.map((k,j)=>[k,String(row[j]??'').trim()]));
+ r.sku=r.sku.toUpperCase();
+ if(!r.revision)r.revision='0';
+ if(!r.low_alert)r.low_alert='1';
+ if(!r.offer)r.offer='Review';
+ if(!r.sku)r.sku='FC-'+crypto.randomUUID().slice(0,8).toUpperCase();
  if(!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(r.sku)||seen.has(r.sku))fail('Use a unique uppercase SKU.');
  seen.add(r.sku);
  if(!r.model||Object.values(r).some(v=>v.length>120||/^[=+@-]|[\r\n\t]/.test(v)))fail('Check model and text fields.');
- for(const k in options)if(!options[k].includes(r[k]))fail(k);
+ for(const k in options)if(k==='offer'?!options[k].includes(r[k]):!r[k]||/^other$/i.test(r[k])||(k==='brand'&&r[k].length>80))fail('Enter a valid '+k+'.');
  if(!grades(r.brand,r.model,r.part).includes(r.quality))fail('Unsupported model, part or grade.');
  if(r.part==='Screen'&&r.offer==='Stock'&&(r.brand==='Samsung'||r.quality==='Genuine Apple'))fail('Use Order for this screen.');
  for(const k of ['on_hand','low_alert','revision']){
@@ -54,7 +61,7 @@ function csv(text){
 }
 function sheet(rows){
  if(JSON.stringify(rows.shift())!==JSON.stringify(labels))throw Error('Use the Inventory template with all 13 headers.');
- return rows;
+ return rows.filter(row=>row.some(v=>String(v??'').trim()));
 }
 return {fields,labels,options,grades,values,validate,csv,sheet};
 })();

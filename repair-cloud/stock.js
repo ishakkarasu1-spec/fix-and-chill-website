@@ -5,13 +5,13 @@ box.id='stock';
 box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <p>Supabase • Separate from browser-only inventory. Local tickets do not deduct this stock.</p>
 <fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">Add part</button>
-<button id="exportStock" class="secondary">Export CSV</button>
-<details id="bulk"><summary>Import Excel or CSV</summary>
+<button id="uploadStock">Upload Excel / CSV</button> <button id="exportStock" class="secondary">Download stock CSV</button>
+<details id="bulk" open><summary>Import Excel or CSV</summary>
 <a href="inventory-template.xlsx" download>Download Excel template</a>
-<p>Use the Inventory sheet. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
+<p>Choose a file, preview changes and select Save to cloud. Fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
 <label>Preview file<input type="file" accept=".xlsx,.csv"></label></details>
 <form hidden autocomplete="off"><h3>Part details</h3><div class="fields"></div>
-<p>On hand includes held units. Use Review for unverified parts. Enter the full repair price in USD.</p>
+<p>On hand includes held units. Select Stock for available parts, Order for special orders or Review for unverified items. Enter the full repair price in USD.</p>
 <button>Preview changes</button><button type="button" class="secondary" id="cancelEdit">Cancel</button></form>
 <div id="review" hidden><h3>Review changes</h3><div id="diff"></div><button id="confirmStock">Save to cloud</button><button id="discard" class="secondary">Discard</button></div>
 <label>Find parts<input type="search" placeholder="Model, part or SKU"></label>
@@ -19,7 +19,10 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <div id="counts"></div><div id="parts"></div></fieldset>
 <p id="stockNote" role="status"></p></details>`;
 workspace.querySelector('#reload').after(box);
-const $=s=>box.querySelector(s), form=$('form'),panel=$('details'),file=$('[type=file]'),f={},search=$('[type=search]'),low=$('[type=checkbox]');
+const modal=document.createElement('dialog')
+modal.id='part-modal'
+document.body.append(modal)
+const $=s=>box.querySelector(s)||modal.querySelector(s), form=$('form'),panel=$('details'),file=$('[type=file]'),f={},search=$('[type=search]'),low=$('[type=checkbox]');
 let items=[],pending=[],epoch=0,editing=false;
 const note=s=>{$('#stockNote').textContent=s};
 function node(tag,text,parent){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
@@ -27,24 +30,45 @@ function fill(el,opts){el.replaceChildren(...opts.map(v=>new Option(v,v)))}
 D.fields.forEach((k,i)=>{
  const label=node('label',D.labels[i],$('.fields'));
  const el=f[k]=node(k in D.options||k==='quality'?'select':'input','',label);
- if(D.options[k])fill(el,D.options[k]);
+ if(D.options[k])fill(el,k==='offer'?D.options[k]:[...D.options[k],'Other']);
  if(k==='revision')el.readOnly=true;
  if(['on_hand','low_alert'].includes(k))el.inputMode='numeric';
  if(k.endsWith('_cents'))el.inputMode='decimal';
 });
+const custom={}
+for(const k of ['brand','part']){
+ const el=custom[k]=node('input','',f[k].parentElement)
+ el.placeholder='Enter '+k+' name';el.maxLength=k==='brand'?80:120
+}
 function quality(){
+ for(const k in custom){
+ const active=f[k].value==='Other'
+ custom[k].hidden=!active;custom[k].required=active;custom[k].disabled=!active||editing
+ }
  const choices=D.grades(f.brand.value,f.model.value.trim(),f.part.value),old=f.quality.value;
  fill(f.quality,choices.length?choices:['Not offered']);
  if(choices.includes(old))f.quality.value=old;
 }
 [f.brand,f.model,f.part].forEach(el=>el.oninput=quality);
+const review=$('#review'),anchor=form.parentNode,afterReview=review.nextSibling
+function exitModal(){
+ if(!modal.open)return
+ modal.close()
+ anchor.insertBefore(form,afterReview)
+ anchor.insertBefore(review,afterReview)
+}
 function cancel(){
+ exitModal()
  editing=false;pending=[];form.reset();form.hidden=true;$('#review').hidden=true;$('#diff').replaceChildren();file.value='';
 }
 function edit(item){
  cancel();editing=!!item;
- const v=D.values(item||{brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
+ const v=D.values(item||{sku:'FC-'+crypto.randomUUID().slice(0,8).toUpperCase(),on_hand:1,brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
  D.fields.forEach((k,i)=>{f[k].value=v[i];if(k!=='revision')f[k].disabled=editing&&i<5});
+ for(const k in custom){
+ custom[k].value=''
+ if(item&&!D.options[k].includes(item[k])){f[k].value='Other';custom[k].value=item[k]}
+ }
  quality();if(item)f.quality.value=item.quality;
  form.hidden=false;form.scrollIntoView({block:'start'});
 }
@@ -75,8 +99,10 @@ async function load(rows){
  if(rows)await rpc('save',{rows_in:rows},id);
  const data=await rpc('list',{},id);
  if(id!==epoch||workspace.hidden)return;
- items=data;cancel();render();note(rows?'Saved '+rows.length+' item(s).':'Cloud stock loaded.');
- }catch(e){if(id===epoch){cancel();items=[];render();note((rows?'Save unconfirmed. Refresh before retrying. ':'')+e.message)}}
+ const added=modal.open&&rows?.[0]
+ items=data;cancel();
+ if(added)document.dispatchEvent(new CustomEvent('fc-part-added',{detail:added}));render();note(rows?'Saved '+rows.length+' item(s).':'Cloud stock loaded.');
+ }catch(e){if(id===epoch){if(modal.open)alert(e.message);cancel();items=[];render();note((rows?'Save unconfirmed. Refresh before retrying. ':'')+e.message)}}
  finally{if(id===epoch)$('fieldset').disabled=false}
 }
 function preview(raw){
@@ -91,7 +117,8 @@ function preview(raw){
  if(!pending.length)throw Error('No changes.');
  form.hidden=true;$('#review').hidden=false;$('#review').scrollIntoView({block:'start'});note('');
 }
-form.onsubmit=e=>{e.preventDefault();try{preview([D.fields.map(k=>f[k].value)])}catch(err){alert(err.message)}};
+form.onsubmit=e=>{e.preventDefault();try{preview([D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)])}catch(err){alert(err.message)}};
+$('#uploadStock').onclick=()=>file.click();
 file.onchange=async()=>{
  const selected=file.files[0];if(!selected)return;
  const id=epoch;cancel();$('fieldset').disabled=true;
@@ -102,7 +129,7 @@ file.onchange=async()=>{
  }catch(e){if(id===epoch)alert(e.message)}
  finally{if(id===epoch)$('fieldset').disabled=false}
 };
-$('#confirmStock').onclick=()=>{if(pending.length)load(pending)};
+$('#confirmStock').onclick=()=>{if(pending.length&&!$('fieldset').disabled)load(pending)};
 $('#discard').onclick=$('#cancelEdit').onclick=cancel;
 $('#refreshStock').onclick=()=>load();
 let polling=false;
@@ -126,6 +153,17 @@ async function syncInventory(){
 setInterval(syncInventory,30000);
 document.addEventListener('visibilitychange',syncInventory);
 document.addEventListener('fc-stock-changed',syncInventory);
+modal.oncancel=e=>{e.preventDefault();if(!$('fieldset').disabled)cancel()}
+document.querySelector('#new-part').onclick=async()=>{
+ if(!form.hidden||pending.length){alert('Finish the pending changes in Inventory first.');return}
+ try{
+ const id=++epoch
+ items=await rpc('list',{},id)
+ if(id!==epoch||workspace.hidden)return
+ edit();f.offer.value='Stock'
+ $('fieldset').disabled=false;modal.append(form,review);modal.showModal();f.model.focus()
+ }catch{alert('Unable to load inventory. Refresh and try again.')}
+}
 $('#addStock').onclick=()=>edit();
 low.onchange=search.oninput=render;
 $('#exportStock').onclick=()=>{

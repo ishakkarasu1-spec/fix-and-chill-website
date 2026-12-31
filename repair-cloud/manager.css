@@ -48,3 +48,16 @@ body:has(#workspace:not([hidden])) main{margin:0;padding:16px}
 #conversation-log p{background:#eff5f6;padding:12px 16px;border-radius:12px;white-space:pre-wrap}
 #conversation-log p[data-by=Customer]{background:#dbf1e9}
 @media(max-width:600px){#workspace #lookup-box{flex-basis:100%}}
+#cloud-view:not([data-panel="list"]) #month-view,#cloud-view:not([data-panel="block"]) #off-panel,#partial[hidden],#stock input[hidden],#part-modal [hidden]{display:none!important}
+#month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:1rem 0}
+#month-grid button{background:#edf5f4;color:#12393a;min-width:0;padding:.4rem 0;margin:0}
+#month-grid small{display:block;color:#12604a;min-height:1.1rem}
+#month-grid .timeoff,#month-grid .timeoff small{background:#ffe4de;color:#8a2915}
+#month-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #127069}
+.month-head{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+#part-modal{width:min(760px,94vw);max-height:90vh;border:0;border-radius:16px;color:#183c40;padding:22px}
+#part-modal::backdrop{background:#091e2966}
+#part-modal .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+#part-modal input,#part-modal select{width:100%;min-width:0}
+#part-modal label{min-width:0}
+#off-panel input[type=checkbox]{width:auto}

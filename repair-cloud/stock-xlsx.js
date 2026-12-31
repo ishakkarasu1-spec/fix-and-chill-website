@@ -1,5 +1,5 @@
 'use strict';
-// Read the single Inventory worksheet only. No macros, formulas or remote relationships.
+// Read Inventory or recognized count sheets. No macros, formulas or remote relationships.
 async function readInventoryWorkbook(file){
  const invalid=()=>{throw Error('Use the original Inventory sheet, plain values only, up to 500 items.')};
  const data=new Uint8Array(await file.arrayBuffer()), view=new DataView(data.buffer);
@@ -35,7 +35,7 @@ async function readInventoryWorkbook(file){
  if(doc.querySelector('parsererror'))invalid();return doc;
  }
  const book=await xml('xl/workbook.xml'),tab=book.querySelector('sheet[name="Inventory"]');
- if(!tab)invalid();
+ async function readTab(tab){
  const rels=await xml('xl/_rels/workbook.xml.rels');
  const path=Array.from(rels.querySelectorAll('Relationship')).find(r=>r.getAttribute('Id')===tab.getAttribute('r:id'))?.getAttribute('Target');
  if(!/^((\/)?xl\/)?worksheets\/sheet\d+\.xml$/.test(path))invalid();
@@ -57,4 +57,31 @@ async function readInventoryWorkbook(file){
  if(cells.some(Boolean))rows.push(cells);
  }
  return rows;
+ }
+ const main=tab?await readTab(tab):[]
+ if(main.length>1)return main
+ const out=[StockData.labels]
+ for(const name of ['iPhone','Samsung','iPad']){
+ const sheet=book.querySelector('sheet[name="'+name+'"]')
+ if(!sheet)continue
+ const rows=await readTab(sheet)
+ const head=rows.shift()
+ if(head?.[0]!=='Model'||!['On hand','Fiziksel adet'].includes(head[4])||head[6]!=='SKU')invalid()
+ for(const [model,part,grade,color,count,price,sku,supply] of rows){
+ if(!count&&!price&&!sku)continue
+ const brand=name==='Samsung'?'Samsung':'Apple'
+ const grades=StockData.grades(brand,model,part)
+ let quality=grade==='Genuine'?(brand==='Apple'?'Genuine Apple':'Original Quality'):grade
+ if(!grades.includes(quality)){
+ if(!grades.length)throw Error(model+' '+part+': check repair type on the Inventory sheet.')
+ quality=prompt([model,part,grade,name==='iPad'?color:''].join(' ')+' — Enter the exact quality: '+grades.join(' / '))
+ if(!grades.includes(quality))throw Error('Quality not confirmed for '+model+'. Nothing saved.')
+ }
+ if(count==='')throw Error(model+' '+part+': enter On hand, including 0 for special orders.')
+ const order=/special order/i.test(supply)||(part==='Screen'&&(brand==='Samsung'||quality==='Genuine Apple'))
+ out.push([sku,brand,name==='iPad'&&color?model+' '+color:model,part,quality,count,price,'',1,'','',0,!Number(price)?'Review':order?'Order':'Stock'])
+ }
+ }
+ if(!tab&&out.length===1)invalid()
+ return out
 }
