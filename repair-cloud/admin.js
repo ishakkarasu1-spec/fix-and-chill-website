@@ -458,7 +458,15 @@ function ensureDay(){
  jobDate.min=today
  if(!jobDate.value)jobDate.value=localET(Date.now()).slice(11)>='17:00'||(new Date(today+'T12:00Z').getUTCDay()===0&&localET(Date.now()).slice(11)>='15:00')?shift(today,1):today
 }
+const timeOptions=$('#time-options')
+timeOptions.onchange=()=>{
+ const pick=Array.from(suggestions.children).find(b=>b.dataset.time===timeOptions.value&&!b.disabled)
+ if(pick)pick.click()
+ else{fields.slot.value='';resetApproval();for(const b of suggestions.children)b.setAttribute('aria-pressed','false');slotStatus.textContent='Choose an available time.'}
+}
 function forgetTimes(){
+ timeOptions.hidden=false;timeOptions.parentElement.hidden=false;timeOptions.disabled=true
+ timeOptions.replaceChildren(new Option(!fields.sku.value?'Select a part first':!fields.address.value.trim()?'Enter a town first':!jobDate.value?'Choose a date first':'Checking availability…',''))
  clearTimeout(searchDelay);optionsVersion++;suggestions.replaceChildren()
  fields.slot.value='';timePick.value='';timePick.parentElement.hidden=true;timePick.required=false
  slotStatus.textContent='Select a part, enter a town and choose a date.'
@@ -472,6 +480,7 @@ function queueSlots(){
 }
 booking.addEventListener('reset',()=>{forgetTimes();$('#part-hits').replaceChildren();$('#part-info').textContent=''})
 async function selectTime(value,b,minutes){
+ timeOptions.value=value
  fields.slot.value=value;resetApproval()
  for(const btn of suggestions.children)btn.setAttribute('aria-pressed',String(btn===b))
  slotStatus.textContent='Selected '+value.replace('T',' ')+' ET · Review checks both drives before booking.'
@@ -482,7 +491,7 @@ async function selectTime(value,b,minutes){
  if(v!==optionsVersion||fields.slot.value!==value)return
  if(!trip){slotStatus.textContent+=' Town estimate only. Verify travel manually.';return}
  const travel='Google Maps · '+trip.before.minutes+' min / '+trip.before.miles+' mi inbound'+(trip.after?' · '+trip.after.minutes+' min to next stop':'')
- if(!trip.fits){fields.slot.value='';b.disabled=true;b.setAttribute('aria-pressed','false');resetApproval();slotStatus.textContent=travel+' · Travel conflict. Choose another time.';return}
+ if(!trip.fits){timeOptions.selectedOptions[0].disabled=true;timeOptions.value='';fields.slot.value='';b.disabled=true;b.setAttribute('aria-pressed','false');resetApproval();slotStatus.textContent=travel+' · Travel conflict. Choose another time.';return}
  slotStatus.textContent=value.replace('T',' ')+' ET · '+minutes+' min repair · '+travel
 }
 timePick.oninput=()=>{if(timePick.value)selectTime(jobDate.value+'T'+timePick.value);else fields.slot.value=''}
@@ -490,6 +499,7 @@ async function checkSlots(){
  forgetTimes();resetApproval()
  const v=optionsVersion,day=jobDate.value,addr=fields.address.value.trim()
  if(!fields.sku.value||!addr||!day)return
+ timeOptions.options[0].text='Check date and town'
  if(day<eastern(Date.now())){slotStatus.textContent='Choose today or a future date.';return}
  if(/rehobith/i.test(addr)){
  slotStatus.textContent='Check the spelling and town. '
@@ -498,26 +508,31 @@ async function checkSlots(){
  suggestions.append(fix);return
  }
  slotStatus.textContent='Checking calendar and inventory…'
+ timeOptions.options[0].text='Checking availability…'
  try{
  const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
  if(v!==optionsVersion)return
  if(d.refresh){await reloadParts();slotStatus.textContent='Stock changed. Check the part and price again.';return}
  if(d.manual){
+ timeOptions.parentElement.hidden=true
  timePick.parentElement.hidden=false;timePick.required=true
  timePick.max=new Date(day+'T12:00Z').getUTCDay()===0?'14:59':'16:59'
  slotStatus.textContent=d.unknownTown?'Town not recognized. Include city and state or enter a time for manual route review.':'Enter a time. Confirm the repair duration and travel in Review.'
  return
  }
  const slots=d.times.filter(t=>eastern(t)===day)
+ timeOptions.options[0].text=slots.length?'Select a time':'No openings'
+ timeOptions.disabled=!slots.length
  if(!slots.length){slotStatus.textContent='No openings on this date. Select a different day.';return}
  slotStatus.textContent=d.minutes+' min repair · Eastern time · Calendar and town travel checked. Google Maps checks the selected visit at review.'
  for(const t of slots){
  const b=document.createElement('button')
  b.type='button';b.textContent=new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})
  b.dataset.time=localET(t);b.onclick=()=>selectTime(localET(t),b,d.minutes)
+ timeOptions.add(new Option(b.textContent,b.dataset.time))
  suggestions.append(b)
  }
- }catch{if(v===optionsVersion)slotStatus.textContent='Could not check availability. Retry with Refresh times.'}
+ }catch{if(v===optionsVersion){timeOptions.options[0].text='Refresh times';slotStatus.textContent='Could not check availability. Retry with Refresh times.'}}
 }
 $('#available-times').onclick=checkSlots
 $('#job-next').onclick=()=>{ensureDay();jobDate.value=shift(jobDate.value,1);queueSlots()}
