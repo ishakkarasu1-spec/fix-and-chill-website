@@ -558,7 +558,8 @@ function showParts(sku=''){
  fields.sku.length=1
  const hits=$('#part-hits');hits.replaceChildren()
  const words=expanded(partSearch.value).split(/\s+/)
- for(const i of catalog){
+ const rank=i=>i.offer==='Stock'&&i.on_hand>i.reserved&&i.repair_cents>0?0:i.on_hand>i.reserved?1:2
+ for(const i of [...catalog].sort((a,b)=>rank(a)-rank(b))){
  const free=i.on_hand-i.reserved
  const name=[i.brand,fullModel(i),i.part,i.quality,i.sku].filter(Boolean).join(' · ')
  if(!words.every(w=>expanded(name).includes(w))||i.offer==='Disabled')continue
@@ -567,10 +568,10 @@ function showParts(sku=''){
  opt.disabled=!ok;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if(ok&&sku===i.sku)opt.selected=true
- if(hits.children.length<6){
+ if(hits.children.length<6||partSearch.value.trim()){
  const b=document.createElement('button')
- b.type='button';b.disabled=!ok;b.textContent=opt.textContent;b.dataset.sku=i.sku
- b.onclick=()=>{fields.sku.value=i.sku;fields.sku.onchange()}
+ b.type='button';b.textContent=(ok?'':'Edit part · ')+opt.textContent;b.dataset.sku=i.sku
+ b.onclick=()=>{if(!ok){document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:i.sku}));return}fields.sku.value=i.sku;fields.sku.onchange()}
  hits.append(b)
  }
  }

@@ -3,7 +3,7 @@
 const D=StockData,workspace=document.querySelector('#workspace'),box=document.createElement('section');
 box.id='stock';
 box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
-<p>Supabase • Separate from browser-only inventory. Local tickets do not deduct this stock.</p>
+<p>New Repair and AI use saved cloud inventory. Enter total quantities, not additions. Preview changes and select Save to cloud. To offer a part, set Repair USD and select Stock or Order.</p>
 <fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">Add part</button>
 <button id="uploadStock">Upload Excel / CSV</button> <button id="exportStock" class="secondary">Download stock CSV</button>
 <details id="bulk" open><summary>Import Excel or CSV</summary>
@@ -84,6 +84,16 @@ function render(){
  node('div',r.on_hand+' on hand · '+r.reserved+' held · '+free+' free',card);
  if(free<=r.low_alert)node('strong','Low stock ',card);
  node('button','Edit',card).onclick=()=>edit(r);
+ for(const delta of [1,-1]){
+ const btn=node('button',delta>0?'+1':'−1',card)
+ btn.disabled=delta<0&&free<=0
+ btn.onclick=()=>{
+ if(pending.length||!form.hidden)return
+ const values=D.values(r)
+ values[5]=String(r.on_hand+delta)
+ try{preview([values])}catch(e){note(e.message)}
+ }
+ }
  }
 }
 async function rpc(name,data,id){
@@ -170,16 +180,20 @@ setInterval(syncInventory,30000);
 document.addEventListener('visibilitychange',syncInventory);
 document.addEventListener('fc-stock-changed',syncInventory);
 modal.oncancel=e=>{e.preventDefault();if(!$('fieldset').disabled)cancel()}
-document.querySelector('#new-part').onclick=async()=>{
+async function repairPart(sku){
  if(!form.hidden||pending.length){alert('Finish the pending changes in Inventory first.');return}
  try{
  const id=++epoch
  items=await rpc('list',{},id)
  if(id!==epoch||workspace.hidden)return
- edit();f.offer.value='Stock'
- $('fieldset').disabled=false;modal.append(form,review);modal.showModal();f.model.focus()
+ const item=sku?items.find(r=>r.sku===sku):null
+ if(sku&&!item)throw Error()
+ edit(item);if(!item)f.offer.value='Stock'
+ $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
  }catch{alert('Unable to load inventory. Refresh and try again.')}
 }
+document.querySelector('#new-part').onclick=()=>repairPart()
+document.addEventListener('fc-edit-part',e=>repairPart(e.detail))
 $('#addStock').onclick=()=>edit();
 low.onchange=search.oninput=render;
 $('#exportStock').onclick=()=>{
