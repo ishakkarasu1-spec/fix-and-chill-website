@@ -40,7 +40,7 @@ $('find').onclick=async()=>{
  out.textContent='Checking…'
  try{
  const d=await api('times',{address:f.address.value,job:r.model+' '+r.part,slot:f.slot.value?new Date(f.slot.value).toISOString():new Date().toISOString()})
- out.textContent=d.times.length?'Estimated times · local time · technician approval required':'No estimate. Request a technician review.'
+ out.textContent=d.times.length?(d.traffic?'Google Maps · traffic estimate':'Town estimate · no live traffic')+' · local time · technician approval required':'No estimate. Request a technician review.'
  for(const t of d.times){
  const b=document.createElement('button'),date=new Date(t)
  b.type='button';b.textContent=date.toLocaleString()

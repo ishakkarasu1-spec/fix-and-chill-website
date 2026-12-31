@@ -141,8 +141,17 @@ async function showVisits(){
  }
  }catch{day.textContent='Calendar unavailable. Refresh before booking.'}
 }
+async function routeCheck(address,times,minutes){
+ if(!address||!times?.length||!minutes)return null
+ try{
+ const r=await api('/functions/v1/repair-chat','POST',{op:'route',address,times,minutes})
+ return r?.routes?.length===times.length?r.routes:null
+ }catch{return null}
+}
 async function plan(p){
  const r=await schedule({...p,stage:'plan'})
+ const [trip]=await routeCheck(r.address,[r.slot],r.minutes)||[]
+ const verified=trip&&trip.prev===r.prev&&trip.next===r.next
  const dialog=document.createElement('dialog')
  dialog.innerHTML='<form method="dialog"><h2>Review visit</h2><strong></strong><label>Service address<input name="address" required maxlength="250"></label><label>Repair minutes<input type="number" min="1" max="480" required name="minutes"></label><label><span></span><input type="number" min="0" max="600" required name="inbound"></label><label><span></span><input type="number" min="0" max="600" name="outbound"></label><small>Town estimates from OSRM / © OpenStreetMap contributors. Check traffic before confirming.</small><p><button value="save"></button><button class="secondary" value="back" formnovalidate>Back</button></p></form>'
  const f=dialog.querySelector('form').elements
@@ -150,6 +159,13 @@ async function plan(p){
  dialog.querySelector('button').textContent={part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
  f.address.value=r.address||'';f.address.readOnly=!!r.address
  f.minutes.value=r.minutes??''
+ if(verified){
+ r.inbound=trip.before.minutes;r.outbound=trip.after?.minutes
+ dialog.querySelector('small').textContent='Google Maps · Traffic estimate · '+trip.before.miles+' mi inbound'+(trip.cityStart?' from Salisbury center':'')+(trip.after?' · '+trip.after.miles+' mi onward':'')+(trip.fits?'':' · Travel conflict. Choose another time.')
+ f.inbound.readOnly=f.outbound.readOnly=true
+ f.minutes.readOnly=true
+ if(!trip.fits)dialog.querySelector('button').disabled=true
+ }
  f.inbound.value=r.inbound??''
  f.outbound.value=r.outbound??''
  f.outbound.required=!!r.next;f.outbound.parentElement.hidden=!r.next
@@ -328,7 +344,10 @@ $('#available-times').onclick=e=>busy(e.target,async()=>{
  if(v!==optionsVersion)return
  if(d.refresh){resetApproval();catalog=[];fields.quote.value='';fields.sku.length=1;suggestions.textContent='Stock or pricing changed. Refresh parts.';return}
  if(d.manual){suggestions.textContent='Enter a preferred time and verify travel and repair duration on review.';return}
- suggestions.textContent=d.times.length?d.available+' available · '+d.minutes+' min · Select a time to review: ':'No estimated openings left on this date. Try another date.'
+ const trips=await routeCheck(fields.address.value,d.times,d.minutes)
+ if(v!==optionsVersion)return
+ if(trips)d.times=d.times.filter((t,i)=>trips[i].fits)
+ suggestions.textContent=(trips?'Google Maps · traffic estimate · ':'Town estimate · no live traffic · ')+(d.times.length?d.available+' available · '+d.minutes+' min · Select a time to review: ':'No verified time in these suggestions. Try a later start or another date.')
  for(const t of d.times){
  const b=document.createElement('button'),date=new Date(t)
  b.type='button';b.textContent=date.toLocaleString()
