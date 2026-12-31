@@ -46,7 +46,7 @@ for(const k of ['brand','part']){
 function quality(){
  for(const k in custom){
  const active=f[k].value==='Other'
- custom[k].hidden=!active;custom[k].required=active;custom[k].disabled=!active||editing
+ custom[k].hidden=!active;custom[k].required=active;custom[k].disabled=!active||f[k].disabled
  }
  const choices=D.grades(f.brand.value,f.model.value.trim(),f.part.value),old=f.quality.value;
  fill(f.quality,choices.length?choices:['Not offered']);
@@ -66,10 +66,12 @@ function cancel(){
  exitModal()
  editing=false;pending=[];form.reset();form.hidden=true;$('#review').hidden=true;$('#diff').replaceChildren();file.value='';
 }
-function edit(item){
+function edit(item,fromRepair=false){
  cancel();editing=!!item;
- const v=D.values(item||{sku:'FC-'+crypto.randomUUID().slice(0,8).toUpperCase(),on_hand:1,brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
- D.fields.forEach((k,i)=>{f[k].value=v[i];if(k!=='revision')f[k].disabled=editing&&i<5});
+ const v=D.values(item||{on_hand:1,brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
+ D.fields.forEach((k,i)=>{f[k].value=v[i];if(k!=='revision')f[k].disabled=editing&&(i===0||i<5&&(fromRepair||item.reserved>0))});
+ f.sku.placeholder='Optional · auto-generated if blank'
+ f.sku.parentElement.firstChild.textContent=editing?'SKU · fixed':'SKU (optional)'
  for(const k in custom){
  custom[k].value=''
  if(item&&!D.options[k].includes(item[k])){f[k].value='Other';custom[k].value=item[k]}
@@ -165,8 +167,8 @@ async function load(rows){
  }catch(e){if(id===epoch){if(modal.open)alert(e.message);cancel();items=[];render();note((rows?'Save unconfirmed. Refresh before retrying. ':'')+e.message)}}
  finally{if(id===epoch)$('fieldset').disabled=false}
 }
-function preview(raw){
- const changes=D.validate(raw,items),diff=$('#diff');diff.replaceChildren();
+function preview(raw,correction=false){
+ const changes=D.validate(raw,items,correction),diff=$('#diff');diff.replaceChildren();
  pending=[];
  for(const r of changes){
  const old=items.find(x=>x.sku===r.sku),v=D.values(r),prior=D.values(old||{});
@@ -184,7 +186,7 @@ form.onsubmit=e=>{
  e.preventDefault()
  try{
  const data=[D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)]
- if(!modal.open||!editing)return preview(data)
+ if(!modal.open||!editing)return preview(data,editing&&!modal.open)
  if($('fieldset').disabled)return
  const [part]=D.validate(data,items)
  const old=items.find(i=>i.sku===part.sku)
@@ -251,7 +253,7 @@ async function repairPart(sku,model){
  if(id!==epoch||workspace.hidden)return
  const item=sku?items.find(r=>r.sku===sku):null
  if(sku&&!item)throw Error()
- edit(item);if(!item)f.offer.value='Stock'
+ edit(item,true);if(!item)f.offer.value='Stock'
  if(item){
  form.querySelector('button').textContent='Save & assign to repair'
  form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Stock is reserved at booking.'

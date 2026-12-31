@@ -11,7 +11,7 @@ function grades(b,m,p){
  return p==='Screen'?['Aftermarket Soft OLED','Genuine Apple','Aftermarket LCD',...(/^iphone/i.test(m)?['Aftermarket']:[])]:p==='Battery'?['Aftermarket','Genuine Apple']:['Aftermarket','Other',...(/^iphone/i.test(m)?['Genuine Apple']:[])];
 }
 function values(r){return fields.map(k=>r[k]==null?'':k.endsWith('_cents')?(r[k]/100).toFixed(2):String(r[k]))}
-function validate(rows,items){
+function validate(rows,items,correction=false){
  if(!rows.length)throw Error('No parts found. Fill the Inventory sheet below the headers before uploading.');
  if(rows.length>500)throw Error('Found '+rows.length+' rows. Upload at most 500 at a time.');
  const seen=new Set(), variants=new Set();
@@ -41,7 +41,11 @@ function validate(rows,items){
  if(['Stock','Order'].includes(r.offer)&&!r.repair_cents)fail('Repair price required.');
  const old=items.find(x=>x.sku===r.sku);
  if(r.revision!==(old?.revision??0))fail('Revision mismatch. Refresh and export again.');
- if(old&&['brand','model','part','quality'].some(k=>old[k]!==r[k]))fail('Use a new SKU for a different variant.');
+ if(old&&['brand','model','part','quality'].some(k=>old[k]!==r[k])){
+ if(!correction||rows.length!==1)fail('Use Edit in Inventory to correct part details.')
+ if(old.reserved>0)fail('Release the reserved part before changing its details.')
+ r.correct_details=true
+ }
  if(r.on_hand<(old?.reserved??0))fail('Count below held quantity.');
  const key=x=>JSON.stringify([x.brand,x.model.toLowerCase().replace(/ +/g,' '),x.part,x.quality]);
  if(variants.has(key(r))||items.some(x=>x.sku!==r.sku&&key(x)===key(r)))fail('Duplicate variant.');
