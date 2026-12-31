@@ -835,7 +835,7 @@ const finder=$('#lookup'),results=$('#found')
 let contacts=[],contactError=false,lookupVersion=0
 const norm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').trim()
 const digits=v=>String(v||'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
-function closeSearch(){results.hidden=true;results.replaceChildren();finder.value=''}
+function closeSearch(){results.hidden=true;results.replaceChildren();finder.value='';if(location.hash==='#stock')document.dispatchEvent(new Event('fc-stock-search'))}
 async function loadContacts(){
  const n=++lookupVersion
  contacts=[];contactError=false
@@ -848,6 +848,11 @@ async function loadContacts(){
  if(finder.value)findPeople()
 }
 function findPeople(){
+ if(location.hash==='#stock'){
+ results.hidden=true;results.replaceChildren()
+ document.dispatchEvent(new CustomEvent('fc-stock-search',{detail:finder.value}))
+ return
+ }
  const q=norm(finder.value)
  results.replaceChildren()
  results.hidden=!q
@@ -908,7 +913,14 @@ function findPeople(){
 }
 finder.oninput=findPeople
 finder.onkeydown=e=>{if(e.key==='Escape')closeSearch()}
-addEventListener('hashchange',closeSearch)
+const lookupHint=finder.placeholder
+function lookupMode(){
+ closeSearch()
+ finder.placeholder=location.hash==='#stock'?'Search inventory by model, part or SKU':lookupHint
+ finder.setAttribute('aria-label',location.hash==='#stock'?'Find parts':'Find customer or ticket')
+}
+addEventListener('hashchange',lookupMode)
+lookupMode()
 new MutationObserver(loadContacts).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
 
 function resetShare(){linkTicket='';$('#recipient-email').value='';$('#email-customer').hidden=true;$('#email-customer').removeAttribute('href');$('#customer-code').value='';$('#customer-message').value='';}

@@ -4,9 +4,9 @@ const D=StockData,workspace=document.querySelector('#workspace'),box=document.cr
 box.id='stock';
 box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <p>New Repair and AI use saved cloud inventory. Enter total quantities, not additions. Preview changes and select Save to cloud. To offer a part, set Repair USD and select Stock or Order.</p>
-<fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">Add part</button>
+<fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">+ Add part / model</button>
 <button id="uploadStock">Upload Excel / CSV</button> <button id="exportStock" class="secondary">Download stock CSV</button>
-<details id="bulk" open><summary>Import Excel or CSV</summary>
+<details id="bulk"><summary>Import Excel or CSV</summary>
 <a href="inventory-template.xlsx" download>Download Excel template</a>
 <p>Choose a file, preview changes and select Save to cloud. Fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
 <label>Preview file<input type="file" accept=".xlsx,.csv"></label><div id="file-report" role="status"></div></details>
@@ -14,7 +14,6 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <p>On hand includes held units. Select Stock for available parts, Order for special orders or Review for unverified items. Enter the full repair price in USD.</p>
 <button>Preview changes</button><button type="button" class="secondary" id="cancelEdit">Cancel</button></form>
 <div id="review" hidden><h3>Review changes</h3><div id="diff"></div><button id="confirmStock">Save to cloud</button><button id="discard" class="secondary">Discard</button></div>
-<label>Find parts<input type="search" placeholder="Model, part or SKU"></label>
 <label class="check-row"><input type="checkbox"> Low stock only</label>
 <label class="check-row"><input type="checkbox" id="removed-stock"> Deleted / disabled parts only</label>
 <div id="counts" role="status"></div>
@@ -26,7 +25,7 @@ workspace.querySelector('#reload').after(box);
 const modal=document.createElement('dialog')
 modal.id='part-modal'
 document.body.append(modal)
-const $=s=>box.querySelector(s)||modal.querySelector(s), form=$('form'),panel=$('details'),file=$('[type=file]'),f={},search=$('[type=search]'),low=$('[type=checkbox]');
+const $=s=>box.querySelector(s)||modal.querySelector(s), form=$('form'),panel=$('details'),file=$('[type=file]'),f={},search=document.querySelector('#lookup'),low=$('[type=checkbox]');
 let items=[],pending=[],epoch=0,editing=false;
 const note=s=>{$('#stockNote').textContent=s};
 function node(tag,text,parent){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
@@ -99,6 +98,8 @@ function render(){
  const found=pool.filter(r=>{
  if(low.checked&&r.on_hand-r.reserved>r.low_alert)return false
  const model=r.brand==='Apple'&&/^\s*\d/.test(r.model)?'iPhone '+r.model:r.model
+ const requested=normalizePart(search.value).match(/\biphone (\d+)/)
+ if(requested&&normalizePart(model).match(/\biphone (\d+)/)?.[1]!==requested[1])return false
  const key=normalizePart([model,r.sku,r.brand,r.part,r.quality,r.plp_sku,r.ms_sku].join(' '))
  return words.every(w=>key.includes(w)||key.replaceAll(' ','').includes(w))
  })
@@ -262,10 +263,16 @@ async function repairPart(sku,model){
 document.querySelector('#new-part').onclick=()=>repairPart()
 document.addEventListener('fc-edit-part',e=>repairPart(e.detail))
 document.addEventListener('fc-model-part',e=>repairPart(null,e.detail))
-$('#addStock').onclick=()=>edit();
+$('#addStock').onclick=()=>{
+ edit()
+ const model=search.value.trim()
+ if(/^iphone\s*\d+/i.test(model)){f.model.value=model.replace(/^iphone\s*/i,'iPhone ');quality()}
+ f.model.focus()
+}
+document.addEventListener('fc-stock-search',()=>{low.checked=false;filterParts()})
+window.addEventListener('hashchange',()=>{if(location.hash==='#stock'){removed.checked=low.checked=false;filterParts()}})
 low.onchange=()=>{if(low.checked)removed.checked=false;filterParts()}
 removed.onchange=()=>{low.checked=false;filterParts()}
-search.oninput=()=>{low.checked=false;filterParts()}
 $('#exportStock').onclick=()=>{
  const csv=[D.labels,...items.map(D.values)].map(row=>row.map(v=>'"'+v.replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
