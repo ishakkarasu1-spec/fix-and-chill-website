@@ -389,9 +389,35 @@ function paymentLabel(s){
 }
 const editorPay=document.createElement('div')
 form.elements.customer_price.closest('label').after(editorPay)
+function scheduleOrderButton(parent,r){
+ const d=r.private_data
+ const btn=document.createElement('button');btn.textContent='Schedule received part'
+ btn.type='button'
+ btn.onclick=async()=>busy(btn,async()=>{
+ if(parent===editorPay&&(form.elements.status.value!==r.status||form.elements.customer_name.value.trim()!==d.customer_name||form.elements.customer_phone.value.trim()!==d.customer_phone||Math.round(form.elements.customer_price.valueAsNumber*100)!==d.price_cents)){alert('Save changes before scheduling.');return}
+ const list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ const i=list.find(x=>x.sku===d.order_sku)
+ if(!i||i.offer!=='Stock'||i.on_hand<=i.reserved||!i.repair_cents){alert('In Inventory, update '+d.order_sku+' with the actual quantity received and choose Stock. Then schedule here.');return}
+ booking.reset();continuing=r
+ const preferred=d.order_note?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
+ if(preferred&&preferred>=eastern(Date.now()))jobDate.value=preferred
+ fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.address.value=d.service_address||''
+ partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
+ fields.quote.value=(d.price_cents/100).toFixed(2)
+ $('#start-job').click()
+ })
+
+ parent.append(btn)
+}
 function editorPayments(r){
  editorPay.replaceChildren()
  if(!r){editorPay.textContent='Save this repair before recording a payment.';return}
+ if(r.private_data?.order_sku){
+ const d=r.private_data
+ paymentLine(editorPay,'p',d.appointment?'Appointment · '+localET(d.appointment).replace('T',' ')+' ET':'Order · '+d.order_sku+' · '+(d.order_note||'No preferred time'))
+ if(!d.appointment&&r.status==='Item Received')scheduleOrderButton(editorPay,r)
+ else if(!d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))paymentLine(editorPay,'p','When the part arrives, update its quantity and choose Stock in Inventory. Save Item Received here to schedule this ticket.')
+ }
  const b=paymentLine(editorPay,'button',paymentLabel(r.status))
  b.type='button'
  b.onclick=()=>busy(b,async()=>{
@@ -1118,20 +1144,7 @@ function renderTickets(){
  info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note,!d.appointment&&r.status!=='Cancelled'?'No appointment booked':''].filter(Boolean).join(' · ')
  card.append(info)
  if(r.status==='Item Received'&&!d.appointment){
- const btn=document.createElement('button');btn.textContent='Schedule received part'
- btn.onclick=async()=>busy(btn,async()=>{
- const list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
- const i=list.find(x=>x.sku===d.order_sku)
- if(!i||i.offer!=='Stock'||i.on_hand<=i.reserved||!i.repair_cents){alert('In Inventory, update '+d.order_sku+' with the actual quantity received and choose Stock. Then schedule here.');return}
- booking.reset();continuing=r
- const preferred=d.order_note?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
- if(preferred&&preferred>=eastern(Date.now()))jobDate.value=preferred
- fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.address.value=d.service_address||''
- partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
- fields.quote.value=(d.price_cents/100).toFixed(2)
- $('#start-job').click()
- })
- card.append(btn)
+ scheduleOrderButton(card,r)
  }
  }
  for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],['Delete ticket',async()=>{
