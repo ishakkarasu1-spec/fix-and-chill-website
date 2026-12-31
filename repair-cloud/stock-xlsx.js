@@ -1,13 +1,15 @@
 'use strict';
 // Read Inventory or recognized count sheets. No macros, formulas or remote relationships.
-async function readInventoryWorkbook(file){
- const invalid=()=>{throw Error('Use the original Inventory sheet, plain values only, up to 500 items.')};
+async function readInventoryWorkbook(file,items=[]){
+ const invalid=()=>{throw Error('Cannot read this workbook. Save a new Excel Workbook (.xlsx) or export Inventory as CSV.')};
+ if(file.size===0)return []
  const data=new Uint8Array(await file.arrayBuffer()), view=new DataView(data.buffer);
  const u16=i=>view.getUint16(i,true), u32=i=>view.getUint32(i,true);
  const decode=b=>new TextDecoder('utf-8',{fatal:true}).decode(b);
  let end=data.length-22;
  while(end>=0&&u32(end)!==0x06054b50)end--;
- if(end<0||u16(end+10)>150)invalid();
+ if(end<0)throw Error('Not a readable XLSX file. Save as Excel Workbook (.xlsx) without a password.');
+ if(u16(end+10)>150)throw Error('Too many workbook components. Copy the inventory into a new workbook.');
  let pos=u32(end+16),files=new Map();
  for(let i=0;i<u16(end+10);i++){
  if(u32(pos)!==0x02014b50)invalid();
@@ -37,11 +39,26 @@ async function readInventoryWorkbook(file){
  const book=await xml('xl/workbook.xml'),tab=book.querySelector('sheet[name="Inventory"]');
  async function readTab(tab){
  const rels=await xml('xl/_rels/workbook.xml.rels');
- const path=Array.from(rels.querySelectorAll('Relationship')).find(r=>r.getAttribute('Id')===tab.getAttribute('r:id'))?.getAttribute('Target');
+ const name=tab.getAttribute('name'),id=tab.getAttribute('r:id')||''
+ const links=Array.from(rels.querySelectorAll('Relationship')).filter(r=>r.getAttribute('Type')?.endsWith('/worksheet')&&!r.hasAttribute('TargetMode'))
+ let link=links.find(r=>r.getAttribute('Id')===id)
+ if(!link){
+ // Recover only a unique truncated relationship whose worksheet number also agrees.
+ const candidates=links.filter(r=>{
+ const short=r.getAttribute('Id')||''
+ return /^R[0-9a-f]{6,}$/i.test(short)&&id.startsWith(short)&&
+ Array.from(book.querySelectorAll('sheet')).filter(t=>t.getAttribute('r:id')?.startsWith(short)).length===1&&
+ r.getAttribute('Target')==='worksheets/sheet'+tab.getAttribute('sheetId')+'.xml'
+ })
+ if(candidates.length!==1)throw Error(name+': broken sheet link. Save a repaired copy in Excel.')
+ link=candidates[0]
+ }
+ const path=link.getAttribute('Target')||''
  if(!/^((\/)?xl\/)?worksheets\/sheet\d+\.xml$/.test(path))invalid();
  const strings=files.has('xl/sharedStrings.xml')?Array.from((await xml('xl/sharedStrings.xml')).querySelectorAll('si'),s=>s.textContent):[];
  const doc=await xml('xl/'+path.replace(/^\/?xl\//,''));
- if(doc.querySelector('f'))invalid();
+ const formula=doc.querySelector('f')
+ if(formula)throw Error(name+' '+formula.parentElement.getAttribute('r')+': paste values instead of formulas.')
  const rows=[];
  for(const row of doc.querySelectorAll('sheetData row')){
  const cells=Array(13).fill('');
@@ -59,27 +76,38 @@ async function readInventoryWorkbook(file){
  return rows;
  }
  const main=tab?await readTab(tab):[]
+ if(!main.length&&!book.querySelector('sheet[name="iPhone"],sheet[name="Samsung"],sheet[name="iPad"]')){
+ for(const sheet of book.querySelectorAll('sheet')){const rows=await readTab(sheet);if(rows.length)return rows}
+ return []
+ }
  if(main.length>1)return main
- const out=[StockData.labels]
+ const out=[StockData.labels];out.unfilled=[]
  for(const name of ['iPhone','Samsung','iPad']){
  const sheet=book.querySelector('sheet[name="'+name+'"]')
  if(!sheet)continue
  const rows=await readTab(sheet)
+ if(!rows.length)continue
  const head=rows.shift()
  if(head?.[0]!=='Model'||!['On hand','Fiziksel adet'].includes(head[4])||head[6]!=='SKU')invalid()
  for(const [model,part,grade,color,count,price,sku,supply] of rows){
- if(!count&&!price&&!sku)continue
+ if(!count.trim()&&!price.trim()&&!sku.trim()){out.unfilled.push([model,part,grade,color].filter(Boolean).join(' · '));continue}
  const brand=name==='Samsung'?'Samsung':'Apple'
  const grades=StockData.grades(brand,model,part)
  let quality=grade==='Genuine'?(brand==='Apple'?'Genuine Apple':'Original Quality'):grade
- if(!quality&&part==='Back Glass')quality='Unspecified'
+ if(!quality&&part==='Back Glass')quality=color==='Non-laser'&&grades.includes(color)?color:'Unspecified'
  if(!grades.includes(quality))throw Error(model+' '+part+' — check Quality: '+grades.join(' / '))
  const review=quality==='Unspecified'||(name==='iPad'&&['Genuine Apple','Aftermarket'].includes(quality))
- if(count==='')throw Error(model+' '+part+': enter On hand, including 0 for special orders.')
+
  const order=/special order/i.test(supply)||(part==='Screen'&&(brand==='Samsung'||quality==='Genuine Apple'))
- out.push([sku,brand,name==='iPad'&&color?model+' '+color:model,part,quality,count,price,'',1,'','',0,review||!Number(price)?'Review':order?'Order':'Stock'])
+ const device=name==='iPad'&&color?model+' '+color:model
+ const same=items.filter(i=>i.brand===brand&&i.model.trim().toLowerCase()===device.trim().toLowerCase()&&i.part===part&&i.quality===quality)
+ const old=sku?items.find(i=>i.sku===sku.trim().toUpperCase()):same.length===1?same[0]:null
+ if(old){
+ const values=StockData.values(old)
+ out.push([old.sku,brand,device,part,quality,count.trim()||values[5],price||values[6],...values.slice(7)])
+ }else out.push([sku,brand,device,part,quality,count.trim()||'0',price,'',1,'','',0,!count.trim()||review||!Number(price)?'Review':order?'Order':'Stock'])
  }
  }
- if(!tab&&out.length===1)invalid()
+
  return out
 }

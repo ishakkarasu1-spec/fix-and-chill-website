@@ -9,7 +9,7 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <details id="bulk" open><summary>Import Excel or CSV</summary>
 <a href="inventory-template.xlsx" download>Download Excel template</a>
 <p>Choose a file, preview changes and select Save to cloud. Fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
-<label>Preview file<input type="file" accept=".xlsx,.csv"></label></details>
+<label>Preview file<input type="file" accept=".xlsx,.csv"></label><div id="file-report" role="status"></div></details>
 <form hidden autocomplete="off"><h3>Part details</h3><div class="fields"></div>
 <p>On hand includes held units. Select Stock for available parts, Order for special orders or Review for unverified items. Enter the full repair price in USD.</p>
 <button>Preview changes</button><button type="button" class="secondary" id="cancelEdit">Cancel</button></form>
@@ -114,9 +114,9 @@ function preview(raw){
  if(!lines.length)continue;
  pending.push(r);node('strong',r.sku+' · '+r.model,diff);node('p',lines.join(' · '),diff);
  }
- if(!pending.length)throw Error('No changes.');
+ if(!pending.length){note('No changes.');return false}
  const summary=document.createElement('p')
- summary.textContent=pending.length+' changes · '+pending.filter(r=>r.offer==='Review').length+' for review. Review items are not offered to customers. Check all quantities and prices before saving.'
+ summary.textContent=pending.length+' changes · '+pending.filter(r=>r.offer==='Review').length+' for review. Review items are not offered to customers. Add missing Repair USD and choose Stock or Order in Inventory. Check all quantities and prices before saving.'
  diff.prepend(summary);
  form.hidden=true;$('#review').hidden=false;$('#review').scrollIntoView({block:'start'});note('');
 }
@@ -125,11 +125,24 @@ $('#uploadStock').onclick=()=>file.click();
 file.onchange=async()=>{
  const selected=file.files[0];if(!selected)return;
  const id=epoch;cancel();$('fieldset').disabled=true;
+ const report=$('#file-report');report.replaceChildren();$('#bulk').open=true;
  try{
  if(selected.size>3000000)throw Error('Maximum file size is 3 MB.');
- const rows=/\.xlsx$/i.test(selected.name)?await readInventoryWorkbook(selected):D.csv(await selected.text());
- if(id===epoch)preview(D.sheet(rows));
- }catch(e){if(id===epoch){note(e.message);alert(e.message)}}
+ const rows=/\.xlsx$/i.test(selected.name)?await readInventoryWorkbook(selected,items):D.csv(await selected.text());
+ if(id!==epoch)return
+ const empty=rows.unfilled||[]
+ const data=rows.length?D.sheet(rows):[]
+ const msg=node('p',selected.name+' · File read. '+data.length+' filled rows. '+empty.length+' blank count rows skipped.',report)
+ if(empty.length){
+ const details=node('details','',report);node('summary','Preview unfilled parts ('+empty.length+')',details)
+ const list=node('div','',details);list.style.cssText='max-height:240px;overflow:auto'
+ for(const line of empty)node('div',line,list)
+ }
+ if(!data.length||preview(data)===false){
+ msg.textContent+=' No changes to save. Existing inventory is unchanged.'
+ note('File read. No stock changes.');report.scrollIntoView({block:'center'})
+ }
+ }catch(e){if(id===epoch){note(selected.name+" · "+e.message);$("#stockNote").scrollIntoView({block:"center"})}}
  finally{if(id===epoch)$('fieldset').disabled=false}
 };
 $('#confirmStock').onclick=()=>{if(pending.length&&!$('fieldset').disabled)load(pending)};
@@ -183,7 +196,7 @@ if(location.hash==='#stock'){
  back.href='../admin/';
 }
 function session(){
- if(workspace.hidden){epoch++;panel.open=false;items=[];search.value='';low.checked=false;cancel();render();note('');$('fieldset').disabled=true}
+ if(workspace.hidden){$('#file-report').replaceChildren();epoch++;panel.open=false;items=[];search.value='';low.checked=false;cancel();render();note('');$('fieldset').disabled=true}
  else if(location.hash==='#stock'){panel.open=true;box.scrollIntoView()}
 }
 new MutationObserver(session).observe(workspace,{attributes:true,attributeFilter:['hidden']});session();

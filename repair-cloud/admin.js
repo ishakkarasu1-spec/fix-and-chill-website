@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
-const statuses=['Booked','Item Ordered','Item Received','Waiting for Part','Device Received','In Repair','Ready for Pickup','Repair Completed','Delivered','Cancelled','Refunded'];
+const statuses=['Booked','Item Ordered','Item Shipped','Item Received','Waiting for Part','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
 const assistant=document.createElement('section')
@@ -190,8 +190,26 @@ function drawMonth(){
  row.append(b);list.append(row)
  }
 }
+function halfHours(){
+ const box=$('#half-hours')
+ box.replaceChildren()
+ if(!off.first.value)return
+ const fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
+ const close=new Date(off.first.value+'T12:00Z').getUTCDay()===0?900:1020
+ for(let m=570;m<close;m+=30){
+  const b=document.createElement('button')
+  b.type='button';b.className='secondary';b.textContent=fmt(m)+' – '+fmt(m+30)
+  b.onclick=()=>{
+   off.last.value=off.first.value;off.full.checked=false;$('#partial').hidden=false
+   off.begin.value=fmt(m);off.until.value=fmt(m+30)
+   $('#off-form').requestSubmit($('#off-form button:not([type=button])'))
+  }
+  box.append(b)
+ }
+}
 function blockPanel(){
  off.first.value=off.last.value=selected
+ halfHours()
  off.full.checked=true;$('#partial').hidden=true
  $('#off-result').textContent=''
 }
@@ -202,7 +220,7 @@ for(const [id,delta] of [['#prev-month',-1],['#next-month',1]])$(id).onclick=()=
 $('#date-job').onclick=()=>{choose('new');jobDate.value=selected;queueSlots()}
 $('#date-off').onclick=()=>choose('block')
 off.full.onchange=()=>{$('#partial').hidden=off.full.checked}
-off.first.onchange=()=>{if(off.last.value<off.first.value)off.last.value=off.first.value}
+off.first.onchange=()=>{if(off.last.value<off.first.value)off.last.value=off.first.value;halfHours()}
 $('#off-form').onsubmit=e=>{
  e.preventDefault()
  const out=$('#off-result')
