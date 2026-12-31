@@ -288,7 +288,7 @@ async function plan(p){
  f.minutes.readOnly=true
  if(!trip.fits)dialog.querySelector('button').disabled=true
  }
- if(!verified||!/[0-9]/.test(r.address||'')){
+ if(!verified||!/^\s*\d+\s+\S+/.test(r.address||'')){
  const review=document.createElement('label'),ack=document.createElement('input')
  ack.type='checkbox';ack.required=true;ack.style.width='auto'
  review.append(ack,verified?' Town estimate only. I verified the exact destination and travel time.':' Live route unavailable. I checked the address and drive times manually.')
@@ -617,6 +617,7 @@ function orderMode(on){
  for(const el of [$('#pick-day'),slotStatus.parentElement,fields.customerOK.parentElement,fields.ownerOK.parentElement])el.style.display=on?'none':''
  for(const el of [jobDate,fields.customerOK,fields.ownerOK,fields.address])el.required=!on
  $('#order-note').hidden=!on
+ $('#order-note').style.display=on?'block':'none'
  booking.querySelector('[type=submit]').textContent=on?'Save order · schedule later':'Review & reserve'
 }
 function queueSlots(){
@@ -777,7 +778,7 @@ function partState(){
  const choice=fields.sku.selectedOptions[0]
  orderMode(isOrder())
  if(choice?.value){
- reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number:isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.')
+ reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number+' · Preference: '+(continuing.private_data.order_note||'None'):isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.')
  reservation.style.background='#fff2ce';return
  }
  reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
@@ -816,7 +817,7 @@ booking.onsubmit=async e=>{
  if(isOrder()){
  const customer=fields.customer.value.trim(),phone=fields.phone.value.trim()
  if(!customer||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))){feedback.textContent='Enter a name and valid phone number.';return}
- const p={req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:fields.preference.value.trim(),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
+ const p={req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:[fields.preferredDay.value,fields.preferredTime.value&&'After '+fields.preferredTime.value+' ET',fields.preference.value.trim()].filter(Boolean).join(' · '),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  try{
@@ -1123,6 +1124,8 @@ function renderTickets(){
  const i=list.find(x=>x.sku===d.order_sku)
  if(!i||i.offer!=='Stock'||i.on_hand<=i.reserved||!i.repair_cents){alert('In Inventory, update '+d.order_sku+' with the actual quantity received and choose Stock. Then schedule here.');return}
  booking.reset();continuing=r
+ const preferred=d.order_note?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
+ if(preferred&&preferred>=eastern(Date.now()))jobDate.value=preferred
  fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.address.value=d.service_address||''
  partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
  fields.quote.value=(d.price_cents/100).toFixed(2)
