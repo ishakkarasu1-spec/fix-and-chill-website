@@ -588,6 +588,12 @@ function showParts(sku=''){
  b.type='button';b.disabled=!ok;b.textContent=opt.textContent;b.dataset.sku=i.sku
  b.onclick=()=>{fields.sku.value=i.sku;fields.sku.onchange()}
  hits.append(b)
+ if(!ok){
+ const editPrice=document.createElement('button')
+ editPrice.type='button';editPrice.textContent='Edit inventory price · '+fullModel(i)+' · '+i.part+' · '+i.sku
+ editPrice.onclick=()=>document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:i.sku}))
+ hits.append(editPrice)
+ }
  }
  }
  const model=expanded(partSearch.value).match(/^(?:iphone\s*)?(\d{1,2})(?:\s+(pro max|pro|mini|plus))?$/)
@@ -603,8 +609,12 @@ function showParts(sku=''){
  feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
 }
 const reservation=$('#reservation-state')
+const editPriceButton=$('#edit-catalog-price')
+editPriceButton.onclick=()=>{if(fields.sku.value)document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:fields.sku.value}))}
+booking.addEventListener('reset',()=>{editPriceButton.hidden=true})
 function partState(){
  const choice=fields.sku.selectedOptions[0]
+ editPriceButton.hidden=!choice?.value
  reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
  reservation.textContent=choice?.value?'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.':'No part selected'
 }
