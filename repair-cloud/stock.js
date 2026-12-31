@@ -17,7 +17,10 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <label>Find parts<input type="search" placeholder="Model, part or SKU"></label>
 <label class="check-row"><input type="checkbox"> Low stock only</label>
 <label class="check-row"><input type="checkbox" id="removed-stock"> Deleted / disabled parts only</label>
-<div id="counts"></div><div id="parts"></div></fieldset>
+<div id="counts" role="status"></div>
+<button type="button" id="browse-parts" aria-controls="parts">Show parts</button>
+<span id="part-pages" hidden><button type="button" id="prev-parts">Previous</button> <span id="page-number"></span> <button type="button" id="next-parts">Next</button></span>
+<div id="parts"></div></fieldset>
 <p id="stockNote" role="status"></p></details>`;
 workspace.querySelector('#reload').after(box);
 const modal=document.createElement('dialog')
@@ -74,6 +77,15 @@ function edit(item){
  form.hidden=false;form.scrollIntoView({block:'start'});
 }
 const removed=$('#removed-stock')
+let expanded=false,page=0
+const size=4
+$('#browse-parts').onclick=()=>{expanded=!expanded;page=0;render()}
+$('#prev-parts').onclick=()=>{page--;render()}
+$('#next-parts').onclick=()=>{page++;render()}
+function filterParts(){
+ expanded=!!search.value.trim()||low.checked||removed.checked
+ page=0;render()
+}
 function normalizePart(text){
  return text.toLowerCase().replace(/ı/g,'i').replace(/[^a-z0-9]+/g,' ')
  .replace(/iphone\s*(\d+)/g,'iphone $1').replace(/(\d+)\s*pm\b/g,'$1 pro max').replace(/promax/g,'pro max').trim()
@@ -89,7 +101,17 @@ function render(){
  return words.every(w=>key.includes(w)||key.replaceAll(' ','').includes(w))
  })
  $('#counts').textContent=found.length+' of '+pool.length+' parts'+(low.checked?' · Low stock filter active':'')+(removed.checked?' · Deleted / disabled':'')+(found.length?'':' · No matches. Clear filters or add a part.')
- for(const r of found){
+ const pages=Math.ceil(found.length/size)
+ page=Math.max(0,Math.min(page,pages-1))
+ $('#browse-parts').textContent=expanded?'Hide parts':'Show parts'
+ $('#browse-parts').setAttribute('aria-expanded',String(expanded))
+ $('#browse-parts').disabled=!found.length
+ $('#part-pages').hidden=!expanded||pages<2
+ $('#page-number').textContent=(page+1)+' / '+pages
+ $('#prev-parts').disabled=page===0
+ $('#next-parts').disabled=page>=pages-1
+ if(!expanded)return
+ for(const r of found.slice(page*size,(page+1)*size)){
  const card=node('article','',list),free=r.on_hand-r.reserved;
  node('strong',r.model+' · '+r.part,card);
  node('div',r.sku+' / '+r.quality,card);
@@ -222,9 +244,9 @@ document.querySelector('#new-part').onclick=()=>repairPart()
 document.addEventListener('fc-edit-part',e=>repairPart(e.detail))
 document.addEventListener('fc-model-part',e=>repairPart(null,e.detail))
 $('#addStock').onclick=()=>edit();
-low.onchange=()=>{if(low.checked)removed.checked=false;render()}
-removed.onchange=()=>{low.checked=false;render()}
-search.oninput=()=>{low.checked=false;render()}
+low.onchange=()=>{if(low.checked)removed.checked=false;filterParts()}
+removed.onchange=()=>{low.checked=false;filterParts()}
+search.oninput=()=>{low.checked=false;filterParts()}
 $('#exportStock').onclick=()=>{
  const csv=[D.labels,...items.map(D.values)].map(row=>row.map(v=>'"'+v.replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
