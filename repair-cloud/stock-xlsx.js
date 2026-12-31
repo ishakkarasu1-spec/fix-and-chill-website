@@ -72,14 +72,12 @@ async function readInventoryWorkbook(file){
  const brand=name==='Samsung'?'Samsung':'Apple'
  const grades=StockData.grades(brand,model,part)
  let quality=grade==='Genuine'?(brand==='Apple'?'Genuine Apple':'Original Quality'):grade
- if(!grades.includes(quality)){
- if(!grades.length)throw Error(model+' '+part+': check repair type on the Inventory sheet.')
- quality=prompt([model,part,grade,name==='iPad'?color:''].join(' ')+' — Enter the exact quality: '+grades.join(' / '))
- if(!grades.includes(quality))throw Error('Quality not confirmed for '+model+'. Nothing saved.')
- }
+ if(!quality&&part==='Back Glass')quality='Unspecified'
+ if(!grades.includes(quality))throw Error(model+' '+part+' — check Quality: '+grades.join(' / '))
+ const review=quality==='Unspecified'||(name==='iPad'&&['Genuine Apple','Aftermarket'].includes(quality))
  if(count==='')throw Error(model+' '+part+': enter On hand, including 0 for special orders.')
  const order=/special order/i.test(supply)||(part==='Screen'&&(brand==='Samsung'||quality==='Genuine Apple'))
- out.push([sku,brand,name==='iPad'&&color?model+' '+color:model,part,quality,count,price,'',1,'','',0,!Number(price)?'Review':order?'Order':'Stock'])
+ out.push([sku,brand,name==='iPad'&&color?model+' '+color:model,part,quality,count,price,'',1,'','',0,review||!Number(price)?'Review':order?'Order':'Stock'])
  }
  }
  if(!tab&&out.length===1)invalid()

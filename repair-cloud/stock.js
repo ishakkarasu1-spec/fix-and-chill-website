@@ -115,6 +115,9 @@ function preview(raw){
  pending.push(r);node('strong',r.sku+' · '+r.model,diff);node('p',lines.join(' · '),diff);
  }
  if(!pending.length)throw Error('No changes.');
+ const summary=document.createElement('p')
+ summary.textContent=pending.length+' changes · '+pending.filter(r=>r.offer==='Review').length+' for review. Review items are not offered to customers. Check all quantities and prices before saving.'
+ diff.prepend(summary);
  form.hidden=true;$('#review').hidden=false;$('#review').scrollIntoView({block:'start'});note('');
 }
 form.onsubmit=e=>{e.preventDefault();try{preview([D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)])}catch(err){alert(err.message)}};
@@ -126,7 +129,7 @@ file.onchange=async()=>{
  if(selected.size>3000000)throw Error('Maximum file size is 3 MB.');
  const rows=/\.xlsx$/i.test(selected.name)?await readInventoryWorkbook(selected):D.csv(await selected.text());
  if(id===epoch)preview(D.sheet(rows));
- }catch(e){if(id===epoch)alert(e.message)}
+ }catch(e){if(id===epoch){note(e.message);alert(e.message)}}
  finally{if(id===epoch)$('fieldset').disabled=false}
 };
 $('#confirmStock').onclick=()=>{if(pending.length&&!$('fieldset').disabled)load(pending)};

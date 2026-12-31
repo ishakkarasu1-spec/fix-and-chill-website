@@ -5,10 +5,10 @@ const labels='SKU|Brand|Model|Part|Quality|On hand|Repair USD|Cost USD|Low alert
 const options={brand:['Apple','Samsung'],part:['Screen','Battery','Charging Port','Back Glass'],offer:['Review','Stock','Order','Disabled']};
 function grades(b,m,p){
  if(!options.brand.includes(b)||!options.part.includes(p))return ['Other','Aftermarket','Original Quality'];
- if(b==='Samsung')return p==='Screen'?['Aftermarket Soft OLED','Original Quality']:p==='Back Glass'?[]:['Aftermarket','Original Quality','Other'];
- if(/^ipad/i.test(m))return p==='Screen'?['Digitizer','LCD','Display Assembly']:[];
- if(p==='Back Glass')return /^iPhone (14( Plus)?|1[56]( Plus| Pro( Max)?)?|16e|17(e| Pro( Max)?)?|18 Pro( Max)?|Air|Duo)$/.test(m)?['Non-laser']:[];
- return p==='Screen'?['Aftermarket Soft OLED','Genuine Apple','Aftermarket LCD']:p==='Battery'?['Aftermarket','Genuine Apple']:['Aftermarket','Other'];
+ if(b==='Samsung')return p==='Screen'?['Aftermarket Soft OLED','Original Quality','Aftermarket']:p==='Back Glass'?['Unspecified']:['Aftermarket','Original Quality','Other'];
+ if(/^ipad/i.test(m))return p==='Screen'?['Digitizer','LCD','Display Assembly','Aftermarket','Genuine Apple']:[];
+ if(p==='Back Glass')return /^iPhone (14( Plus)?|1[56]( Plus| Pro( Max)?)?|16e|17(e| Pro( Max)?)?|18 Pro( Max)?|Air|Duo)$/.test(m)?['Non-laser','Unspecified']:['Unspecified'];
+ return p==='Screen'?['Aftermarket Soft OLED','Genuine Apple','Aftermarket LCD',...(/^iphone/i.test(m)?['Aftermarket']:[])]:p==='Battery'?['Aftermarket','Genuine Apple']:['Aftermarket','Other',...(/^iphone/i.test(m)?['Genuine Apple']:[])];
 }
 function values(r){return fields.map(k=>r[k]==null?'':k.endsWith('_cents')?(r[k]/100).toFixed(2):String(r[k]))}
 function validate(rows,items){
@@ -19,6 +19,8 @@ function validate(rows,items){
  const fail=s=>{throw Error('Item '+(i+1)+' • '+s)};
  if(row.length!==fields.length)fail('Expected 13 columns.');
  const r=Object.fromEntries(fields.map((k,j)=>[k,String(row[j]??'').trim()]));
+ if(r.quality==='Genuine')r.quality=r.brand==='Apple'?'Genuine Apple':'Original Quality';
+ if((r.quality==='Unspecified'||(/^ipad/i.test(r.model)&&['Aftermarket','Genuine Apple'].includes(r.quality)))&&['Stock','Order'].includes(r.offer))fail('Choose Review until the variant is verified.');
  r.sku=r.sku.toUpperCase();
  if(!r.revision)r.revision='0';
  if(!r.low_alert)r.low_alert='1';
