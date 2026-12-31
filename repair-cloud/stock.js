@@ -57,6 +57,8 @@ function quality(){
 const review=$('#review'),anchor=form.parentNode,afterReview=review.nextSibling
 function exitModal(){
  if(!modal.open)return
+ form.querySelector('button').textContent='Preview changes'
+ form.querySelector('h3').textContent='Part details'
  modal.close()
  anchor.insertBefore(form,afterReview)
  anchor.insertBefore(review,afterReview)
@@ -177,7 +179,20 @@ function preview(raw){
  diff.prepend(summary);
  form.hidden=true;$('#review').hidden=false;$('#review').scrollIntoView({block:'start'});note('');
 }
-form.onsubmit=e=>{e.preventDefault();try{preview([D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)])}catch(err){alert(err.message)}};
+form.onsubmit=e=>{
+ e.preventDefault()
+ try{
+ const data=[D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)]
+ if(!modal.open||!editing)return preview(data)
+ if($('fieldset').disabled)return
+ const [part]=D.validate(data,items)
+ const old=items.find(i=>i.sku===part.sku)
+ if(part.offer!=='Stock'||part.on_hand<=old.reserved)throw Error('Choose Stock with an available unit and a repair price. No part assigned.')
+ if(D.values(old).every((v,i)=>v===D.values(part)[i])){
+ cancel();document.dispatchEvent(new CustomEvent('fc-part-added',{detail:part}))
+ }else load([part])
+ }catch(err){alert(err.message)}
+}
 $('#uploadStock').onclick=()=>file.click();
 file.onchange=async()=>{
  const selected=file.files[0];if(!selected)return;
@@ -236,6 +251,10 @@ async function repairPart(sku,model){
  const item=sku?items.find(r=>r.sku===sku):null
  if(sku&&!item)throw Error()
  edit(item);if(!item)f.offer.value='Stock'
+ if(item){
+ form.querySelector('button').textContent='Save & assign to repair'
+ form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Stock is reserved at booking.'
+ }
  if(model){f.model.value=model;f.on_hand.value='';quality()}
  $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
  }catch{alert('Unable to load inventory. Refresh and try again.')}

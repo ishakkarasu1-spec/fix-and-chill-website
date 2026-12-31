@@ -580,20 +580,14 @@ function showParts(sku=''){
  if(!words.every(w=>expanded(name).includes(w))||i.offer==='Disabled')continue
  const ok=i.offer==='Stock'&&free>0&&i.repair_cents>0
  const opt=new Option(name+' · '+(i.repair_cents?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+(ok?free+' available':i.offer==='Order'?'Special order':i.offer==='Review'?'Review required':'Unavailable'),i.sku)
- opt.disabled=!ok;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
+ opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if(ok&&sku===i.sku)opt.selected=true
  if(partSearch.value.trim()&&hits.children.length<3){
  const b=document.createElement('button')
- b.type='button';b.disabled=!ok;b.textContent=opt.textContent;b.dataset.sku=i.sku
- b.onclick=()=>{fields.sku.value=i.sku;fields.sku.onchange()}
+ b.type='button';b.textContent=opt.textContent;b.dataset.sku=i.sku
+ b.onclick=()=>openRepairPart(i.sku)
  hits.append(b)
- if(!ok){
- const editPrice=document.createElement('button')
- editPrice.type='button';editPrice.textContent='Edit inventory price · '+fullModel(i)+' · '+i.part+' · '+i.sku
- editPrice.onclick=()=>document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:i.sku}))
- hits.append(editPrice)
- }
  }
  }
  const model=expanded(partSearch.value).match(/^(?:iphone\s*)?(\d{1,2})(?:\s+(pro max|pro|mini|plus))?$/)
@@ -609,18 +603,20 @@ function showParts(sku=''){
  feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':'Only available, priced stock can be reserved.'
 }
 const reservation=$('#reservation-state')
-const editPriceButton=$('#edit-catalog-price')
-editPriceButton.onclick=()=>{if(fields.sku.value)document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:fields.sku.value}))}
-booking.addEventListener('reset',()=>{editPriceButton.hidden=true})
+function openRepairPart(sku){
+ fields.sku.value=''
+ fields.sku.onchange()
+ if(sku)document.dispatchEvent(new CustomEvent('fc-edit-part',{detail:sku}))
+}
 function partState(){
  const choice=fields.sku.selectedOptions[0]
- editPriceButton.hidden=!choice?.value
  reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
  reservation.textContent=choice?.value?'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.':'No part selected'
 }
 fields.customer.addEventListener('input',partState)
 booking.addEventListener('reset',()=>{reservation.textContent='No part selected';reservation.style.background='#edf4f4'})
-fields.sku.onchange=()=>{
+fields.sku.onchange=e=>{
+ if(e&&fields.sku.value)return openRepairPart(fields.sku.value)
  partState()
  const price=fields.sku.selectedOptions[0]?.dataset.price
  fields.quote.value=price?(price/100).toFixed(2):''
