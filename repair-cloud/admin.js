@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
-const statuses=['Booked','Item Ordered','Item Shipped','Item Received','Waiting for Part','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
+const statuses=['Booked','Item Ordered','Item Shipped','Item Received','Waiting for Part','On My Way','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
 const assistant=document.createElement('section')
@@ -1257,6 +1257,10 @@ function renderTickets(){
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
  const record=Object.fromEntries(['ticket_number','device','status','estimated_completion','public_message'].map(k=>[k,form.elements[k].value.trim()]));if(!record.ticket_number||!record.device)throw Error('Ticket number and device are required.');record.device=FC_FORMAT.combined(record.device,form.elements.repair_type.value.trim());if(sourceId)record.source_id=sourceId;record.private_data={...(rows.find(r=>r.id===editing)?.private_data||{}),...Object.fromEntries(['customer_name','customer_phone','customer_email'].map(k=>[k,form.elements[k].value.trim()]))};
+ if(record.status==='Booked'&&record.private_data.order_sku&&!record.private_data.appointment){
+ alert('Save Item Received when the part arrives, then choose Schedule received part to confirm the date and time.')
+ return
+ }
  if(form.elements.customer_price.value!=='')record.private_data.price_cents=Math.round(form.elements.customer_price.valueAsNumber*100)
  const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;editorPayments(saved[0]);$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
  });});

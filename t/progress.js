@@ -6,28 +6,54 @@ if(location.hash)history.replaceState(null,'',location.pathname)
 window.addEventListener('hashchange',()=>{if(location.hash)location.reload()})
 function render(r){
  const parts=FC_FORMAT.device(r.device)
- el('device').textContent=parts.device
- el('repair').textContent=parts.repair
+ const model=parts.device.trim().match(/^(?:apple\s+)?(?:iphone\s*)?(\d{1,2})\s*(pm|pro\s*max|pro|plus|mini)$/i)
+ el('device').textContent=model?'Apple iPhone '+model[1]+' '+({pm:'Pro Max',promax:'Pro Max',pro:'Pro',mini:'mini',plus:'Plus'}[model[2].toLowerCase().replace(/\s/g,'')]):parts.device
+ el('repair').textContent=/^battery$/i.test(parts.repair)?(r.genuine_apple?'Genuine Apple ':'')+'Battery Replacement':parts.repair
  el('ticket').textContent=r.ticket_number
  const done=['Repair Completed','Repair Finished','Delivered'].includes(r.status)
  const closed=['Cancelled','Refunded'].includes(r.status)
- const waiting=['Item Ordered','Waiting for Part','Item Shipped','Item Received'].includes(r.status)
- const label=done?'Repair Done'+(r.payment==='Paid'?' & Paid':r.payment?' · '+r.payment:''):r.status
- el('status').textContent=label
+ const shipping=['Item Ordered','Item Shipped','Item Received']
+ const order=r.special_order||shipping.includes(r.status)||r.status==='Waiting for Part'
+ const confirmed=!!r.appointment
+ const labels={'Item Ordered':'Part Ordered','Item Shipped':'Part Shipped','Item Received':'Part Received',Booked:confirmed?'Appointment Confirmed':'Repair Request Received'}
+ const current=done?'Repair Done':labels[r.status]||r.status
+ const paid=r.payment==='Paid in Full'
+ el('status').textContent=current+(done&&paid?' & Paid in Full':'')
+ el('payment').hidden=!r.payment||done&&paid
+ el('payment').textContent=r.payment?'Payment · '+r.payment:''
  const steps=el('steps')
  steps.replaceChildren()
- const stages=['Booked',waiting?'Parts':'Device received','In repair','Done']
- const index=done||r.status==='Ready for Pickup'?3:r.status==='In Repair'?2:waiting||r.status==='Device Received'?1:0
+ const stages=['Repair Request Received']
+ if(order){
+ if(r.status==='Waiting for Part')stages.push('Waiting for Part')
+ stages.push('Part Ordered','Part Shipped','Part Received')
+ }
+ stages.push('Appointment Confirmed','On My Way')
+ if(r.status==='Device Received')stages.push('Device Received')
+ stages.push('In Repair')
+ if(r.status==='Ready for Pickup')stages.push('Ready for Pickup')
+ stages.push('Repair Done')
+ const index=stages.indexOf(current)
  if(!closed)stages.forEach((s,i)=>{
  const li=document.createElement('li')
  li.textContent=s
- if(i<=index)li.className='active'
+ const visit=s==='Appointment Confirmed'||s==='On My Way'
+ if(i<=index&&(!visit||confirmed||s===current))li.className='active'
  if(i===index)li.setAttribute('aria-current','step')
  steps.append(li)
  })
  steps.hidden=closed
- el('estimate').hidden=done||closed||r.status==='Ready for Pickup'
- el('estimate').textContent='Estimated completion · '+(r.estimated_completion||'Your technician will confirm the timing.')
+ const when=confirmed?new Date(r.appointment).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':''
+ const info=[]
+ if(!closed&&!done&&r.status!=='Ready for Pickup'){
+ if(confirmed)info.push('Appointment · '+when)
+ else if(r.status==='Item Received')info.push('Your part has arrived. We’ll contact you to confirm your appointment.')
+ else if(order&&current!=='In Repair'&&current!=='On My Way'&&current!=='Device Received')info.push('Appointment pending. We’ll contact you once your part arrives.')
+ else if(r.status==='Booked')info.push('Appointment pending. Your technician will confirm the time.')
+ if(r.estimated_completion)info.push('Estimated completion · '+r.estimated_completion)
+ }
+ el('estimate').hidden=!info.length
+ el('estimate').textContent=info.join('\n')
  el('note').textContent=r.public_message||(done?'Thank you for choosing Fix & Chill.':'')
  el('updated').textContent='Updated '+new Date(r.updated_at).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET'
  el('result').hidden=false
@@ -39,7 +65,7 @@ async function check(){
  el('refresh').disabled=true
  el('message').textContent='Checking repair status…'
  try{
- const res=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_track_progress',{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:token}),cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
+ const res=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_track_progress_v2',{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:token}),cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
  if(!res.ok)throw Error()
  const [r]=await res.json()
  if(!r){
