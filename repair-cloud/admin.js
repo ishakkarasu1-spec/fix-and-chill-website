@@ -402,7 +402,7 @@ function scheduleOrderButton(parent,r){
  booking.reset();continuing=r
  const preferred=d.order_note?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
  if(preferred&&preferred>=eastern(Date.now()))jobDate.value=preferred
- fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.address.value=d.service_address||''
+ fields.customer.value=d.customer_name;fields.phone.value=d.customer_phone;fields.customerEmail.value=d.customer_email||'';fields.address.value=d.service_address||''
  partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
  fields.quote.value=(d.price_cents/100).toFixed(2)
  $('#start-job').click()
@@ -858,7 +858,7 @@ booking.onsubmit=async e=>{
  if(isOrder()){
  const customer=fields.customer.value.trim(),phone=fields.phone.value.trim()
  if(!customer||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))){feedback.textContent='Enter a name and valid phone number.';return}
- const p={...initialPayment(),action:'order',req:requestId??=crypto.randomUUID(),customer,phone,address:fields.address.value.trim(),note:[fields.preferredDay.value,fields.preferredTime.value&&'After '+fields.preferredTime.value+' ET',fields.preference.value.trim()].filter(Boolean).join(' · '),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
+ const p={...initialPayment(),action:'order',req:requestId??=crypto.randomUUID(),customer,phone,customer_email:fields.customerEmail.value.trim(),address:fields.address.value.trim(),note:[fields.preferredDay.value,fields.preferredTime.value&&'After '+fields.preferredTime.value+' ET',fields.preference.value.trim()].filter(Boolean).join(' · '),customer_price:Math.round(fields.quote.valueAsNumber*100),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev)}
  if(p.deposit&&!confirm('Record '+money(p.deposit)+' received via '+p.method+' for '+customer+'?'))return
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
@@ -882,7 +882,7 @@ booking.onsubmit=async e=>{
  }
  if(!booking.reportValidity()||booking.querySelector('[type=submit]').disabled)return
  requestId??=crypto.randomUUID()
- const body={...initialPayment(),customer_price:Math.round(fields.quote.valueAsNumber*100),req:continuing?.id||requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
+ const body={...initialPayment(),customer_price:Math.round(fields.quote.valueAsNumber*100),req:continuing?.id||requestId,customer:fields.customer.value.trim(),phone:fields.phone.value.trim(),customer_email:fields.customerEmail.value.trim(),part_sku:fields.sku.value,version_no:Number(fields.sku.selectedOptions[0].dataset.rev),appointment:time.toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked}
  const controls=Array.from(fields).filter(n=>!n.disabled)
  controls.forEach(n=>n.disabled=true)
  feedback.textContent='Saving ticket and reservation…'
@@ -906,6 +906,48 @@ booking.onsubmit=async e=>{
   }
  }finally{controls.forEach(n=>n.disabled=false)}
 }
+function directory(){
+ const people=new Map()
+ function add(name,phone,email,ticket){
+  name=String(name||'').trim();phone=String(phone||'').trim();email=String(email||'').trim()
+  if(!name&&!phone&&!email)return
+  const key=JSON.stringify([name.toLowerCase(),digits(phone)||email.toLowerCase()||ticket?.id])
+  if(!people.has(key))people.set(key,{name,phone,email,tickets:[]})
+  const person=people.get(key)
+  if(!person.email)person.email=email
+  if(ticket)person.tickets.push(ticket)
+ }
+ for(const r of rows){
+  const d=r.private_data||{}
+  add(d.customer_name,d.customer_phone,d.customer_email,r)
+ }
+ for(const c of contacts)add(c.full_name,c.phone,c.email)
+ try{
+  const local=JSON.parse(localStorage.getItem('fixChillRepairManager.v1')||'{}')
+  for(const c of local.customers||[])add(c.fullName,c.phone,c.email)
+ }catch{}
+ return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name))
+}
+function personText(x){return [x.name||'Name missing',x.phone||'No phone',x.email||'No email'].join(' · ')}
+function showCustomers(out){
+ $('#cloud-info').textContent='Includes hidden and cancelled repairs. Select a customer for contact links and repair history.'+(contactError?' Imported contacts unavailable.':'')
+ for(const x of directory()){
+  const group=document.createElement('details')
+  group.style.overflowWrap='anywhere'
+  paymentLine(group,'summary',personText(x))
+  if(digits(x.phone))paymentLine(group,'a','Call '+x.phone).href='tel:'+x.phone.replace(/[^+0-9]/g,'')
+  if(/^[^@\s]+@[^@\s]+$/.test(x.email)){
+   group.append(' · ')
+   paymentLine(group,'a','Email '+x.email).href='mailto:'+encodeURIComponent(x.email).replace('%40','@')
+  }
+  for(const r of x.tickets){
+   const b=paymentLine(group,'button',[r.ticket_number,r.device,r.status,isHidden(r)&&'Hidden',balanceText(r)].filter(Boolean).join(' · '))
+   b.type='button';b.className='secondary';b.onclick=()=>edit(r)
+  }
+  out.append(group)
+ }
+ if(!out.children.length)out.textContent='No saved customers.'
+}
 function cloudView(){
  const key=location.hash.slice(1)
  const title=new Map([['customers','Repair history by customer'],['appointments','Appointments'],['waiting','Parts waiting']]).get(key)
@@ -917,24 +959,15 @@ function cloudView(){
  if(!title)return
  $('#cloud-heading').textContent=title
  $('#cloud-info').textContent='From saved cloud tickets · Select a record to edit it.'
- const groups=new Map()
- const entries=rows.filter(r=>key==='customers'?r.private_data?.customer_name:key==='waiting'?['Waiting for Part','Item Ordered','Item Shipped'].includes(r.status):r.status!=='Cancelled'&&r.private_data?.appointment)
+ if(key==='customers')return showCustomers(out)
+ const entries=rows.filter(r=>key==='waiting'?['Waiting for Part','Item Ordered','Item Shipped'].includes(r.status):r.status!=='Cancelled'&&r.private_data?.appointment)
  if(key==='appointments')entries.sort((a,b)=>Date.parse(a.private_data.appointment)-Date.parse(b.private_data.appointment))
  for(const r of entries){
   const d=r.private_data||{},b=document.createElement('button')
   b.type='button';b.className='secondary'
   b.textContent=[key==='appointments'&&new Date(d.appointment).toLocaleString(),d.customer_name,d.customer_phone,r.ticket_number,r.device,r.status].filter(Boolean).join(' · ')
   b.onclick=()=>edit(r)
-  if(key==='customers'){
-   const k=JSON.stringify([d.customer_name?.trim().toLowerCase(),d.customer_phone?.replace(/\D/g,'')||d.customer_email||r.id])
-   if(!groups.has(k)){
-    const group=document.createElement('details'),label=document.createElement('summary')
-    label.textContent=[d.customer_name,d.customer_phone].filter(Boolean).join(' · ')
-    group.append(label);groups.set(k,group);out.append(group)
-   }
-   b.textContent=[r.ticket_number,r.device,r.status,balanceText(r)].filter(Boolean).join(' · ')
-   groups.get(k).append(b)
-  }else out.append(b,document.createElement('br'))
+  out.append(b,document.createElement('br'))
  }
  if(!entries.length)out.textContent='No matching cloud tickets.'
 }
@@ -971,7 +1004,26 @@ async function loadContacts(){
  if(n!==lookupVersion)return
  contacts=data
  }catch{if(n===lookupVersion)contactError=true}
+ if(location.hash==='#customers'&&!$('#workspace').hidden)cloudView()
  if(finder.value)findPeople()
+}
+const customerHits=$('#customer-hits')
+booking.addEventListener('reset',()=>customerHits.replaceChildren())
+for(const input of [fields.customer,fields.phone,fields.customerEmail]){
+ input.addEventListener('input',()=>{
+  customerHits.replaceChildren()
+  const q=norm(input.value)
+  if(!q||continuing)return
+  for(const x of directory().filter(x=>input===fields.phone?digits(q)&&digits(x.phone).includes(digits(q)):norm(input===fields.customer?x.name:x.email).includes(q)).slice(0,6)){
+   const b=paymentLine(customerHits,'button',personText(x))
+   b.type='button';b.className='secondary';b.style.overflowWrap='anywhere'
+   b.onclick=()=>{
+    fields.customer.value=x.name;fields.phone.value=x.phone;fields.customerEmail.value=x.email
+    customerHits.replaceChildren();partState();resetApproval()
+   }
+  }
+ })
+ input.addEventListener('keydown',e=>{if(e.key==='Escape')customerHits.replaceChildren()})
 }
 function findPeople(){
  if(location.hash==='#stock'){
@@ -1029,7 +1081,7 @@ function findPeople(){
  use.className='secondary'
  use.onclick=()=>{
  if((fields.customer.value||fields.phone.value)&&!confirm('Replace the current appointment draft?'))return
- closeSearch();booking.reset();resetApproval();fields.customer.value=x.name||'';fields.phone.value=x.phone||''
+ closeSearch();booking.reset();resetApproval();fields.customer.value=x.name||'';fields.phone.value=x.phone||'';fields.customerEmail.value=x.email||''
  $('#start-job').click()
  }
  row.append(use)
