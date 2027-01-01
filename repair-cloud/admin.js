@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
-const statuses=['Booked','Item Ordered','Item Shipped','Item Received','Waiting for Part','On My Way','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
+const statuses=['Booked','Appointment Pending','Item Ordered','Item Shipped','Item Received','Waiting for Part','On My Way','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
 const assistant=document.createElement('section')
@@ -155,7 +155,7 @@ new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,att
 window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
 const calendar=$('#visits'),manual=$('#manual'),mf=manual.elements
-const schedule=p=>api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
+const schedule=p=>['move','pause'].includes(p.action)?api('/rest/v1/rpc/fc_change_visit','POST',{p}):api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
 mf.job.onchange=()=>{mf.minutes.value=[35,60,75,50,80,''][mf.job.selectedIndex]}
 const eastern=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x))
 const yyyy=d=>d.toISOString().slice(0,10)
@@ -252,12 +252,13 @@ async function showVisits(){
  for(const v of visits){
  const row=document.createElement('p')
  row.textContent=[localET(v.starts).slice(11)+' – '+localET(v.ends).slice(11)+' ET',v.name,v.job,v.location,v.drive+' min drive',v.phone].join(' · ')
+ if(v.linked){visitButtons(row,{req:v.id,expected:v.starts},v.name);day.append(row);continue}
  const cancel=document.createElement('button')
  cancel.type='button';cancel.textContent='Cancel appointment'
  cancel.onclick=async()=>{
- if(!confirm('Cancel '+v.name+' at '+new Date(v.starts).toLocaleString()+' and release unused held parts?'))return
+ if(!confirm('Remove this calendar block for '+v.name+'?'))return
  cancel.disabled=true
- try{await schedule({action:'cancel',req:v.id});document.dispatchEvent(new Event('fc-stock-changed'));await showVisits();await refresh();note('Appointment cancelled. Unused holds released.')}catch{note('Check calendar and inventory before retrying.');cancel.disabled=false}
+ try{await schedule({action:'cancel',req:v.id});document.dispatchEvent(new Event('fc-stock-changed'));await showVisits();await refresh();note('Calendar block removed.')}catch{note('Check calendar and inventory before retrying.');cancel.disabled=false}
  }
  row.append(' ',cancel);day.append(row)
  }
@@ -270,6 +271,42 @@ async function routeCheck(address,times,minutes){
  return r?.routes?.length===times.length?r.routes:null
  }catch{return null}
 }
+function visitButtons(root,ref,name){
+ for(const pause of ref.expected?[false,true]:[false]){
+ const button=paymentLine(root,'button',pause?'Cancel appointment only':ref.expected?'Reschedule':'Schedule appointment')
+ button.type='button';button.className=pause?'secondary':''
+ button.onclick=()=>busy(button,async()=>{
+ try{
+ if(pause){
+ if(!confirm('Remove '+localET(ref.expected).replace('T',' ')+' ET for '+name+'? Keep the repair, payments and held parts.'))return
+ await schedule({...ref,action:'pause'})
+ }else{
+ const dlg=document.createElement('dialog')
+ dlg.innerHTML='<form method="dialog"><h2>Choose appointment</h2><p></p><label>Date · Eastern time<input name="day" type="date" required></label><label>Time · Eastern time<input name="start" type="time" required></label><button value="review">Review time</button><button value="back" formnovalidate>Back</button></form>'
+ dlg.querySelector('p').textContent=name+(ref.expected?' · Current visit '+localET(ref.expected).replace('T',' ')+' ET. Kept until you confirm.':'')
+ const f=dlg.querySelector('form').elements
+ f.day.min=eastern(Date.now());f.day.value=ref.expected?eastern(ref.expected):f.day.min
+ document.body.append(dlg)
+ await new Promise(resolve=>{dlg.onclose=resolve;dlg.showModal()})
+ dlg.remove()
+ if(dlg.returnValue!=='review')return
+ const date=fromET(f.day.value+'T'+f.start.value)
+ if(!(date>Date.now())||date.getTime()===Date.parse(ref.expected)){alert('Choose a different future time.');return}
+ await plan({...ref,action:'move',appointment:date.toISOString()})
+ selected=f.day.value;month=selected.slice(0,7)
+ }
+ if(editing)clear()
+ await refresh();await showVisits()
+ note(pause?'Appointment removed. Repair remains open.':'Appointment confirmed. Tracking updated.')
+ }catch(err){if(!['Cancelled','Time off','Outside hours','Conflict'].includes(err.message))alert('Change not confirmed. Refresh records and check the calendar before retrying.')}
+ })
+ }
+}
+function ticketVisit(root,r){
+ const expected=balances.get(r.id)?.visit_at
+ if((expected&&['Booked','On My Way'].includes(r.status))||r.private_data?.paused_visit&&r.status==='Appointment Pending')
+ visitButtons(root,{ticket:r.id,expected:expected||null},r.ticket_number)
+}
 async function plan(p){
  const r=await schedule({...p,stage:'plan'})
  const [trip]=await routeCheck(r.address,[r.slot],r.minutes)||[]
@@ -278,10 +315,11 @@ async function plan(p){
  dialog.innerHTML='<form method="dialog"><h2>Review visit</h2><strong></strong><label>Service address<input name="address" required maxlength="250"></label><label>Repair minutes<input type="number" min="1" max="480" required name="minutes"></label><label><span></span><input type="number" min="0" max="600" required name="inbound"></label><label><span></span><input type="number" min="0" max="600" name="outbound"></label><small>Town estimates from OSRM / © OpenStreetMap contributors. Check traffic before confirming.</small><p><button value="save"></button><button class="secondary" value="back" formnovalidate>Back</button></p></form>'
  const f=dialog.querySelector('form').elements
  dialog.querySelector('strong').textContent=r.job+' · '+localET(r.slot).replace('T',' ')+' ET'+(p.customer_price!=null?' · $'+(p.customer_price/100).toFixed(2):'')
- dialog.querySelector('button').textContent={part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
+ dialog.querySelector('button').textContent={move:'Confirm appointment',part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
  if(p.deposit)dialog.querySelector('strong').textContent+=' · Received '+money(p.deposit)+' via '+p.method+' · Balance '+money(p.customer_price-p.deposit)
  f.address.value=r.address||'';f.address.readOnly=!!r.address
  f.minutes.value=r.minutes??''
+ if(p.action==='move')f.minutes.readOnly=true
  if(verified){
  r.inbound=trip.before.minutes;r.outbound=trip.after?.minutes
  dialog.querySelector('small').textContent='Google Maps · Traffic estimate · '+trip.before.miles+' mi inbound'+(trip.cityStart?' from Salisbury center':'')+(trip.after?' · '+trip.after.miles+' mi onward':'')+(trip.fits?'':' · Travel conflict. Choose another time.')
@@ -447,6 +485,7 @@ function editorPayments(r){
  if(!d.appointment&&r.status==='Item Received')scheduleOrderButton(editorPay,r)
  else if(!d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))paymentLine(editorPay,'p','When the part arrives, update its quantity and choose Stock in Inventory. Save Item Received here to schedule this ticket.')
  }
+ ticketVisit(editorPay,r)
  const b=paymentLine(editorPay,'button','Payments')
  b.type='button'
  b.onclick=()=>busy(b,async()=>{
@@ -1158,7 +1197,7 @@ async function busy(button,fn){button.disabled=true;try{await fn();}catch(e){not
 function statusLabel(s){return s==='Repair Finished'?'Repair Done':s}
 statuses.forEach(s=>{
  const opt=new Option(statusLabel(s),s)
- opt.hidden=['Repair Completed','Delivered','Refunded'].includes(s)
+ opt.hidden=['Appointment Pending','Repair Completed','Delivered','Refunded'].includes(s)
  form.elements.status.add(opt)
 })
 $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
@@ -1166,7 +1205,8 @@ $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitt
  try{const admins=await api('/rest/v1/fc_admins?select=user_id&user_id=eq.'+encodeURIComponent(result.user.id));if(!admins.length)throw Error('This account is not authorized to manage repairs.');await refresh();loadLocal();$('#login').hidden=true;$('#workspace').hidden=false;note('Signed in. Updates are saved online.');}catch(err){lock();throw err;}
  });});
 $('#logout').addEventListener('click',()=>{const token=accessToken;lock();note('Signed out of this page.');if(token)fetch(cfg.projectUrl+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+token}}).catch(()=>{});});
-function edit(r){clear();editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
+let editStamp
+function edit(r){clear();editStamp=r.updated_at;editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
 let balances=new Map()
 function balanceText(r){
  const x=balances.get(r.id)
@@ -1269,7 +1309,7 @@ function renderTickets(){
  matches.forEach(r=>{
  const hidden=isHidden(r)
  if(hidden&&!viewingHidden)return
- const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);repairSummary(card,r);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
+ const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);repairSummary(card,r);ticketVisit(card,r);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
  if(r.private_data?.order_sku){
  const d=r.private_data,info=document.createElement('p')
  info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note].filter(Boolean).join(' · ')
@@ -1296,12 +1336,14 @@ function renderTickets(){
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
  const record=Object.fromEntries(['ticket_number','device','status','estimated_completion','public_message'].map(k=>[k,form.elements[k].value.trim()]));if(!record.ticket_number||!record.device)throw Error('Ticket number and device are required.');record.device=FC_FORMAT.combined(record.device,form.elements.repair_type.value.trim());if(sourceId)record.source_id=sourceId;record.private_data={...(rows.find(r=>r.id===editing)?.private_data||{}),...Object.fromEntries(['customer_name','customer_phone','customer_email'].map(k=>[k,form.elements[k].value.trim()]))};
+ if(record.status==='Cancelled'&&rows.find(r=>r.id===editing)?.status!=='Cancelled'&&!confirm('Cancel the entire repair, remove its appointment and release unused parts? Payments stay recorded.'))return
+ if(record.private_data.paused_visit&&!['Cancelled','Appointment Pending'].includes(record.status)){alert('Use Schedule appointment to confirm a new visit.');return}
  if(record.status==='Booked'&&record.private_data.order_sku&&!record.private_data.appointment){
  alert('Save Item Received when the part arrives, then choose Schedule received part to confirm the date and time.')
  return
  }
  if(form.elements.customer_price.value!=='')record.private_data.price_cents=Math.round(form.elements.customer_price.valueAsNumber*100)
- const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing:''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;editorPayments(saved[0]);$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
+ const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing+(editStamp?'&updated_at=eq.'+encodeURIComponent(editStamp):''):''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;editStamp=saved[0].updated_at;editorPayments(saved[0]);$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
  });});
 function loadLocal(){
  const list=$('#local-tickets');list.replaceChildren(new Option('Choose a ticket',''));localTickets=[];

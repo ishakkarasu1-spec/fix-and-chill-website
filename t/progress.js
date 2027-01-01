@@ -28,6 +28,7 @@ function render(r){
  if(r.status==='Waiting for Part')stages.push('Waiting for Part')
  stages.push('Part Ordered','Part Shipped','Part Received')
  }
+ if(r.status==='Appointment Pending')stages.push('Appointment Pending')
  stages.push('Appointment Confirmed','On My Way')
  if(r.status==='Device Received')stages.push('Device Received')
  stages.push('In Repair')
@@ -47,6 +48,7 @@ function render(r){
  const info=[]
  if(!closed&&!done&&r.status!=='Ready for Pickup'){
  if(confirmed)info.push('Appointment · '+when)
+ else if(r.status==='Appointment Pending')info.push('Your previous appointment was removed. We’ll confirm a new time with you.')
  else if(r.status==='Item Received')info.push('Your part has arrived. We’ll contact you to confirm your appointment.')
  else if(order&&current!=='In Repair'&&current!=='On My Way'&&current!=='Device Received')info.push('Appointment pending. We’ll contact you once your part arrives.')
  else if(r.status==='Booked')info.push('Appointment pending. Your technician will confirm the time.')
