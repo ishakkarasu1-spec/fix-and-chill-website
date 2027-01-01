@@ -1365,6 +1365,18 @@ function renderTickets(){
  const d=r.private_data,info=document.createElement('p')
  info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note].filter(Boolean).join(' · ')
  card.append(info)
+ if(d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status)){
+  const release=paymentLine(card,'button','Release appointment · Keep order')
+  release.type='button'
+  release.onclick=()=>busy(release,async()=>{
+   if(!confirm('Remove this appointment from the calendar? The order, part assignment and payments will stay on this ticket.'))return
+   const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{status:r.status})
+   if(!saved.length||saved[0].private_data.appointment)throw Error('Refresh and check the appointment.')
+   if(editing===r.id)clear()
+   await refresh()
+   note('Appointment released. The order is still open.')
+  })
+ }
  if(['Item Ordered','Item Shipped','Waiting for Part','Item Received'].includes(r.status)&&!d.appointment){
  scheduleOrderButton(card,r)
  }
@@ -1395,6 +1407,7 @@ form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>
  }
  if(form.elements.customer_price.value!=='')record.private_data.price_cents=Math.round(form.elements.customer_price.valueAsNumber*100)
  const original=rows.find(r=>r.id===editing)
+ if(original?.private_data?.order_sku&&original.private_data.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(record.status)&&!confirm('Release the appointment and return to waiting for the part? The part stays assigned and payments are unchanged.'))return
  if(original&&record.status==='Item Received'&&original.status!==record.status&&original.private_data.order_sku&&!original.private_data.appointment){
   const i=(await api('/rest/v1/rpc/fc_inventory_list','POST',{})).find(x=>x.sku===original.private_data.order_sku)
   if(!i)throw Error('Order part missing. Refresh inventory.')
