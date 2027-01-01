@@ -987,8 +987,8 @@ const hiddenToggle=document.createElement('button')
 hiddenToggle.type='button';hiddenToggle.className='secondary'
 let viewingHidden=false
 const isHidden=r=>r.private_data?.hidden_status===r.status?!!r.private_data.hidden_repair:r.status==='Cancelled'
-hiddenToggle.onclick=()=>{viewingHidden=!viewingHidden;$('#ticket-search').value='';renderTickets()}
-$('#search-count').before(hiddenToggle)
+hiddenToggle.onclick=()=>{viewingHidden=!viewingHidden;renderTickets();hiddenToggle.focus({preventScroll:true})}
+hiddenToggle.style.marginTop='18px'
 layout()
 const finder=$('#lookup'),results=$('#found')
 let contacts=[],contactError=false,lookupVersion=0
@@ -1222,14 +1222,18 @@ async function showTracking(r,replace=false){
 }
 function renderTickets(){
  const query=$('#ticket-search').value.trim().toLocaleLowerCase(),digits=query.replace(/\D/g,'');
- const hiddenCount=rows.filter(isHidden).length
- hiddenToggle.textContent=viewingHidden?'Back to Repairs':'Hidden ('+hiddenCount+')'
- const visible=rows.filter(r=>isHidden(r)===viewingHidden)
- const matches=visible.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
- $('#search-count').textContent=matches.length+' of '+visible.length+(viewingHidden?' hidden repairs':' repairs');
+ const matches=rows.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
+ const hiddenCount=matches.filter(isHidden).length
+ if(!hiddenCount)viewingHidden=false
+ hiddenToggle.textContent=(viewingHidden?'Collapse hidden':'Hidden')+' ('+hiddenCount+')'
+ hiddenToggle.setAttribute('aria-expanded',String(viewingHidden))
+ $('#search-count').textContent=(matches.length-hiddenCount)+' of '+rows.filter(r=>!isHidden(r)).length+' visible repairs'
  $('#tickets').replaceChildren();if(!rows.length){$('#tickets').textContent='No online records yet.';return;}
  if(!matches.length){$('#tickets').textContent='No matching repair records.';return;}
+ if(hiddenCount)$('#tickets').append(hiddenToggle)
  matches.forEach(r=>{
+ const hidden=isHidden(r)
+ if(hidden&&!viewingHidden)return
  const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
  if(r.private_data?.order_sku){
  const d=r.private_data,info=document.createElement('p')
@@ -1239,7 +1243,7 @@ function renderTickets(){
  scheduleOrderButton(card,r)
  }
  }
- for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],[viewingHidden?'Unhide':'Hide',async()=>{
+ for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],[hidden?'Unhide':'Hide',async()=>{
  const hide=!isHidden(r)
  if(hide&&!confirm('Hide '+r.ticket_number+' from Repairs? Appointments, stock, tracking and payments stay unchanged. Find it under Hidden.'))return
  const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{private_data:{...r.private_data,hidden_status:r.status,hidden_repair:hide}})
@@ -1252,7 +1256,7 @@ function renderTickets(){
  paymentLine(card,'strong',balanceText(r)).style.display='block'
  const pay=paymentLine(card,'button',paymentLabel(r.status))
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
- ticketParts(card,r);$('#tickets').append(card);
+ ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
  });
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
