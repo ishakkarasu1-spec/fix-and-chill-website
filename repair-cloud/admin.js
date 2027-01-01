@@ -385,8 +385,36 @@ async function showFinance(v){
  }catch{if(v===dashboardVersion)finance.textContent='Payments unavailable. Refresh to retry.'}
 }
 const finished=s=>['Repair Finished','Repair Completed','Delivered'].includes(s)
-function paymentLabel(s){
- return finished(s)?'Checkout':['Cancelled','Refunded'].includes(s)?'Payment history & refunds':'Partial Payment / Payments'
+function paymentStatus(x){
+ if(!x||(!x.entries&&!x.current_record))return 'Verify history'
+ if(x.has_refund||x.credited)return x.paid?'Partially Refunded':'Refunded'
+ if(x.total==null)return 'Price pending'
+ if(x.paid>x.total)return 'Overpaid'
+ if(x.total===0)return 'No charge'
+ return x.paid===x.total?'Paid in Full':x.paid?'Partially Paid':'Unpaid'
+}
+function partLabel(r,states){
+ const labels={held:'Reserved',used:'Installed',released:'Released',restock:'Restocked',scrap:'Scrapped'}
+ const parts=[...new Set((states||[]).map(s=>labels[s]||s))]
+ if(['Item Ordered','Item Shipped','Item Received','Waiting for Part'].includes(r.status))parts.unshift(r.status)
+ return parts.join(' · ')||(r.private_data?.order_sku?'Order on file':'No reservation')
+}
+function repairSummary(card,r){
+ const x=balances.get(r.id),pay=paymentStatus(x),done=finished(r.status)
+ const grid=paymentLine(card,'div','')
+ grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;margin:14px 0'
+ const visit=x?.visit_at
+ const cancelled=['Cancelled','Refunded'].includes(r.status)
+ const time=cancelled?'Cancelled':visit?new Date(visit).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':done?'No visit on file':x?'Not scheduled':'Check calendar'
+ const repair=done?(pay==='Paid in Full'?'Completed & Paid':'Repair Done'):['Item Shipped','Item Ordered'].includes(r.status)?'Waiting for Part':r.status==='Item Received'?'Part received':r.status==='Booked'&&!visit?'Request received':statusLabel(r.status)
+ for(const [key,value] of [['Part',partLabel(r,x?.part_states)],['Appointment',time],['Repair',repair],['Payment',pay]]){
+ const box=paymentLine(grid,'div','')
+ box.style.cssText='padding:11px;background:#edf5f4;border-radius:10px'
+ paymentLine(box,'small',key)
+ const line=paymentLine(box,'strong',value)
+ line.style.display='block'
+ if(key==='Part')line.dataset.partState='true'
+ }
 }
 const editorPay=document.createElement('div')
 form.elements.customer_price.closest('label').after(editorPay)
@@ -419,7 +447,7 @@ function editorPayments(r){
  if(!d.appointment&&r.status==='Item Received')scheduleOrderButton(editorPay,r)
  else if(!d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))paymentLine(editorPay,'p','When the part arrives, update its quantity and choose Stock in Inventory. Save Item Received here to schedule this ticket.')
  }
- const b=paymentLine(editorPay,'button',paymentLabel(r.status))
+ const b=paymentLine(editorPay,'button','Payments')
  b.type='button'
  b.onclick=()=>busy(b,async()=>{
  const field=form.elements.customer_price
@@ -440,11 +468,11 @@ async function checkout(ticket){
  payDialog.replaceChildren()
  const close=paymentLine(payDialog,'button','Close')
  close.className='secondary';close.onclick=()=>payDialog.close()
- paymentLine(payDialog,'h2',(finished(x.status)?'Checkout':'Payments')+' · '+x.number)
+ paymentLine(payDialog,'h2','Payments'+' · '+x.number)
  paymentLine(payDialog,'p','Repair status: '+statusLabel(x.status)+' · Recording a payment does not change this status.')
  paymentLine(payDialog,'p','Repair total '+(x.total==null?'not set':money(x.total))+' · Net paid '+money(x.paid))
  if(x.credited)paymentLine(payDialog,'p','Refund credit · '+money(x.credited))
- paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?(x.credited?(x.paid?'Partially refunded · No balance due':'Refunded'):'Paid'):(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
+ paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?(x.credited?(x.paid?'Partially refunded · No balance due':'Refunded'):paymentStatus(x)):(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
  if(!x.entries&&!x.current_record)paymentLine(payDialog,'p','Older ticket. Verify previous payments before recording any balance.')
  paymentLine(payDialog,'p','Record money already received or returned. This does not charge a card or issue a refund.')
  const form=document.createElement('form')
@@ -465,7 +493,7 @@ async function checkout(ticket){
  const canPay=due>0&&!['Cancelled','Refunded'].includes(x.status)
  if(canPay||x.paid>0)payDialog.append(form)
  f.kind.options[0].textContent='Partial Payment'
- f.kind.add(new Option('Pay remaining balance'))
+ f.kind.add(new Option(x.paid?'Pay Remaining Balance':'Full Payment'))
  f.kind.options[0].disabled=!canPay||due<=1;f.kind.options[1].disabled=!x.paid
  f.kind.options[2].disabled=!canPay
  f.kind.selectedIndex=canPay?(finished(x.status)||due<=1?2:0):1
@@ -494,7 +522,7 @@ async function checkout(ticket){
  await checkout(ticket)
  refresh().catch(()=>{})
  paymentLine(payDialog,'p','Saved · '+money(cents)).setAttribute('role','status')
- }catch{form.querySelector('p').textContent='Unconfirmed. Close and reopen Checkout to verify history before retrying.'}
+ }catch{form.querySelector('p').textContent='Unconfirmed. Close and reopen Payments to verify history before retrying.'}
  }
  historyBox(payDialog,d.history)
  if(!payDialog.open)payDialog.showModal()
@@ -1165,7 +1193,7 @@ function ticketParts(card,r){
  }
  const button=(parent,label,fn)=>{const b=add(parent,'button',label);b.type='button';b.onclick=fn}
  const panel=add(card,'details','')
- add(panel,'summary','Parts & approval')
+ add(panel,'summary','Assigned Parts')
  const body=add(panel,'div','')
  let busy=false
  async function update(op='list',part={}){
@@ -1179,7 +1207,12 @@ function ticketParts(card,r){
   add(body,'p','Checking cloud stock…')
   try{
    const lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op,s:part.sku??null,h:op==='hold'?crypto.randomUUID():part.hold??null,rev:part.revision??null,approved:op==='hold'})
-   if(op!=='list')document.dispatchEvent(new Event('fc-stock-changed'))
+   if(op!=='list'){
+    card.querySelector('[data-part-state]').textContent=partLabel(r,lines.map(l=>l.state))
+    const summary=balances.get(r.id)
+    if(summary)summary.part_states=lines.map(l=>l.state)
+    document.dispatchEvent(new Event('fc-stock-changed'))
+   }
    const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
    body.replaceChildren()
    for(const line of lines){
@@ -1192,12 +1225,14 @@ function ticketParts(card,r){
    if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
    const choices=items.filter(i=>i.offer==='Stock'&&i.on_hand>i.reserved&&!lines.some(l=>l.sku===i.sku&&l.state!=='released'))
    if(!choices.length){add(body,'p','No other parts available to reserve.');return}
-   const select=add(body,'select','')
+   const extra=add(body,'details','')
+   add(extra,'summary','Reserve another part')
+   const select=add(extra,'select','')
    select.setAttribute('aria-label','Available part')
    select.style.maxWidth='100%'
    select.add(new Option('Choose the exact part',''))
    choices.forEach(i=>select.add(new Option([i.model,i.part,i.quality,i.sku].join(' · '),i.sku)))
-   button(body,'Confirm approval & reserve',()=>{
+   button(extra,'Confirm approval & reserve',()=>{
     const item=choices.find(i=>i.sku===select.value)
     if(item)update('hold',item)
     else select.focus()
@@ -1234,10 +1269,10 @@ function renderTickets(){
  matches.forEach(r=>{
  const hidden=isHidden(r)
  if(hidden&&!viewingHidden)return
- const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
+ const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);repairSummary(card,r);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
  if(r.private_data?.order_sku){
  const d=r.private_data,info=document.createElement('p')
- info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note,!d.appointment&&r.status!=='Cancelled'?'No appointment booked':''].filter(Boolean).join(' · ')
+ info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note].filter(Boolean).join(' · ')
  card.append(info)
  if(r.status==='Item Received'&&!d.appointment){
  scheduleOrderButton(card,r)
@@ -1254,7 +1289,7 @@ function renderTickets(){
  const b=document.createElement('button');b.textContent=label;b.className='secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
  }
  paymentLine(card,'strong',balanceText(r)).style.display='block'
- const pay=paymentLine(card,'button',paymentLabel(r.status))
+ const pay=paymentLine(card,'button','Payments')
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
  ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
  });
