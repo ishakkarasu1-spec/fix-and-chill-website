@@ -1,5 +1,40 @@
 (function(){
  'use strict';
+ const params=new URLSearchParams(location.hash.slice(1))
+ const resetting=params.get('type')==='recovery'||params.has('error_code')
+ const token=params.get('type')==='recovery'?params.get('access_token'):null
+ if(resetting)history.replaceState(null,'',location.pathname)
+ const sign=document.querySelector('#login-form'),change=document.querySelector('#new-password'),msg=document.querySelector('#reset-note')
+ if(sign&&change&&msg){
+ const send=document.querySelector('#forgot-password')
+ const request=(path,method,body,bearer)=>fetch(FC_CLOUD.projectUrl+'/auth/v1/'+path,{method,headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json',...(bearer?{Authorization:'Bearer '+bearer}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})
+ send.onclick=async()=>{
+ const email=sign.elements.email
+ if(!email.reportValidity())return
+ send.disabled=true
+ try{
+ const response=await request('recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),'POST',{email:email.value.trim()})
+ msg.textContent=response.ok?'If your email is registered, check your inbox and spam folder for the reset link.':'Could not request a link. Please wait a minute and retry.'
+ }catch{msg.textContent='Connection failed. Please try again.'}finally{send.disabled=false}
+ }
+ if(resetting&&!token)msg.textContent='This reset link is invalid or expired. Request a new one.'
+ if(token){
+ sign.hidden=true;change.hidden=false
+ document.querySelector('#login h2').textContent='Reset your password'
+ change.onsubmit=async e=>{
+ e.preventDefault()
+ if(change.elements.first.value!==change.elements.second.value){msg.textContent='Passwords do not match.';return}
+ const button=change.querySelector('button');button.disabled=true
+ try{
+ const res=await request('user','PUT',{password:change.elements.first.value},token)
+ if(!res.ok){msg.textContent=res.status===422?'Choose a different, stronger password.':'Link expired or invalid. Return to sign in and request a new link.';return}
+ clear();change.reset();change.hidden=true;sign.hidden=false;sign.reset()
+ document.querySelector('#login h2').textContent='Technician sign in'
+ msg.textContent='Password updated. Sign in with your new password.'
+ }catch{msg.textContent='Connection failed. Please try again.'}finally{button.disabled=false}
+ }
+ }
+ }
  const key='fc.repair.session.v1';let session=null,persistent=false,pending=null,generation=0;
  function read(){try{return JSON.parse(localStorage.getItem(key)||'null');}catch(_){return null;}}
  function save(){if(persistent&&session)localStorage.setItem(key,JSON.stringify(session));}
@@ -17,5 +52,5 @@
   }finally{clearTimeout(timer);}
  }
  async function access(){if(!pending)pending=(navigator.locks?navigator.locks.request(key,renew):renew()).finally(()=>{pending=null;});return pending;}
- window.FC_SESSION={key,set,clear,access,saved(){const stored=read();if(!stored?.refresh_token)return false;session=stored;persistent=true;return true;}};
+ window.FC_SESSION={key,set,clear,access,saved(){if(resetting)return false;const stored=read();if(!stored?.refresh_token)return false;session=stored;persistent=true;return true;}};
 })();

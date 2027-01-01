@@ -7,8 +7,8 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">+ Add part / model</button>
 <button id="uploadStock">Upload Excel / CSV</button> <button id="exportStock" class="secondary">Download stock CSV</button>
 <details id="bulk"><summary>Import Excel or CSV</summary>
-<a href="inventory-template.xlsx" download>Download Excel template</a>
-<p>Choose a file, preview changes and select Save to cloud. Fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 500 full rows. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
+<a href="FixChill-Stock-Count.xlsx" download>Download zero-count Excel catalog</a> · <a href="inventory-template.xlsx" download>Original template</a>
+<p>Choose a file, preview changes and select Save to cloud. Use Stock Count sheets, fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 1,000 changes. Blank count rows add missing parts as Review and keep existing stock unchanged. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
 <label>Preview file<input type="file" accept=".xlsx,.csv"></label><div id="file-report" role="status"></div></details>
 <form hidden autocomplete="off"><h3>Part details</h3><div class="fields"></div>
 <p>On hand includes held units. Select Stock for available parts, Order for special orders or Review for unverified items. Enter the full repair price in USD.</p>
@@ -67,7 +67,7 @@ function cancel(){
  editing=false;pending=[];form.reset();form.hidden=true;$('#review').hidden=true;$('#diff').replaceChildren();file.value='';
 }
 function edit(item,fromRepair=false){
- cancel();editing=!!item;
+ cancel();editing=!!item&&!item.virtual;
  const v=D.values(item||{on_hand:1,brand:'Apple',part:'Screen',revision:0,offer:'Review',low_alert:1});
  D.fields.forEach((k,i)=>{f[k].value=v[i];if(k!=='revision')f[k].disabled=editing&&(i===0||i<5&&(fromRepair||item.reserved>0))});
  f.sku.placeholder='Optional · auto-generated if blank'
@@ -90,22 +90,26 @@ function filterParts(){
  page=0;render()
 }
 function normalizePart(text){
- return text.toLowerCase().replace(/ı/g,'i').replace(/[^a-z0-9]+/g,' ')
+ return phoneCatalog.name(text).replace(/\u0307/g,'').replace(/ı/g,'i').replace(/\bc[\s-]*port\b/g,'charging port').replace(/[^a-z0-9]+/g,' ')
  .replace(/iphone\s*(\d+)/g,'iphone $1').replace(/(\d+)\s*pm\b/g,'$1 pro max').replace(/promax/g,'pro max').trim()
 }
 function render(){
  const list=$('#parts');list.replaceChildren();
  const words=normalizePart(search.value).split(/ +/)
- const pool=items.filter(r=>(r.offer==='Disabled')===removed.checked)
+ const pool=(removed.checked||low.checked?items:items.concat(phoneCatalog.missing(items))).filter(r=>(r.offer==='Disabled')===removed.checked)
  const found=pool.filter(r=>{
- if(low.checked&&r.on_hand-r.reserved>r.low_alert)return false
+ if(low.checked&&(r.offer!=='Stock'||r.on_hand-r.reserved>r.low_alert))return false
  const model=r.brand==='Apple'&&/^\s*\d/.test(r.model)?'iPhone '+r.model:r.model
- const requested=normalizePart(search.value).match(/\biphone (\d+)/)
- if(requested&&normalizePart(model).match(/\biphone (\d+)/)?.[1]!==requested[1])return false
+ const requested=normalizePart(search.value).match(/\biphone (\d+[cse]?|xs max|xs|xr|x)\b/)
+ if(requested){
+ const actual=normalizePart(model).match(/\biphone (\d+[cse]?|xs max|xs|xr|x)\b/)?.[1]
+ if(actual!==requested[1]&&(!/^\d+$/.test(requested[1])||actual?.replace(/[cse]$/,'')!==requested[1]))return false
+ }
  const key=normalizePart([model,r.sku,r.brand,r.part,r.quality,r.plp_sku,r.ms_sku].join(' '))
  return words.every(w=>key.includes(w)||key.replaceAll(' ','').includes(w))
  })
- $('#counts').textContent=found.length+' of '+pool.length+' parts'+(low.checked?' · Low stock filter active':'')+(removed.checked?' · Deleted / disabled':'')+(found.length?'':' · No matches. Clear filters or add a part.')
+ $('#counts').textContent=found.length+' of '+pool.length+' parts · '+pool.filter(x=>!x.virtual).length+' saved · '+pool.reduce((n,x)=>n+x.on_hand,0)+' units on hand'+(low.checked?' · Low stock filter active':'')+(removed.checked?' · Deleted / disabled':'')+(found.length?'':' · No matches. Clear filters or add a part.')
+ if(search.value.trim())found.sort((a,b)=>Number(normalizePart(b.model)===normalizePart(search.value))-Number(normalizePart(a.model)===normalizePart(search.value)))
  const pages=Math.ceil(found.length/size)
  page=Math.max(0,Math.min(page,pages-1))
  $('#browse-parts').textContent=expanded?'Hide parts':'Show parts'
@@ -119,11 +123,12 @@ function render(){
  for(const r of found.slice(page*size,(page+1)*size)){
  const card=node('article','',list),free=r.on_hand-r.reserved;
  node('strong',r.model+' · '+r.part,card);
- node('div',r.sku+' / '+r.quality,card);
+ node('div',(r.virtual?'Catalog':r.sku)+' / '+r.quality,card);
  node('div',r.offer+' · '+(r.repair_cents==null?'Unpriced':'$'+(r.repair_cents/100).toFixed(2)),card);
  node('div',r.on_hand+' on hand · '+r.reserved+' held · '+free+' free',card);
- if(free<=r.low_alert)node('strong','Low stock ',card);
+ if(r.offer==='Stock'&&free<=r.low_alert)node('strong','Low stock ',card);
  node('button','Edit',card).onclick=()=>edit(r);
+ if(r.virtual)continue
  const del=node('button',removed.checked?'Restore':'Delete',card)
  del.style.background=removed.checked?'#326965':'#a32d35'
  del.disabled=r.reserved>0&&!removed.checked
@@ -207,7 +212,7 @@ file.onchange=async()=>{
  if(id!==epoch)return
  const empty=rows.unfilled||[]
  const data=rows.length?D.sheet(rows):[]
- const msg=node('p',selected.name+' · File read. '+data.length+' filled rows. '+empty.length+' blank count rows skipped.',report)
+ const msg=node('p',selected.name+' · File read. '+data.length+' rows to check. '+empty.length+' blank count rows preserved as existing parts or new Review entries.',report)
  if(empty.length){
  const details=node('details','',report);node('summary','Preview unfilled parts ('+empty.length+')',details)
  const list=node('div','',details);list.style.cssText='max-height:240px;overflow:auto'

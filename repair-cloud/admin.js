@@ -389,13 +389,61 @@ document.body.append(payDialog)
 function paymentLine(root,tag,value){
  const el=document.createElement(tag);el.textContent=value;root.append(el);return el
 }
-function historyBox(root,data){
+function printReceipt(entry,tickets){
+ const ticket=tickets.find(t=>t.number===entry.ticket)
+ const r=rows.find(t=>t.ticket_number===entry.ticket)
+ const win=window.open('','_blank')
+ if(!win){alert('Allow pop-ups to print a receipt.');return}
+ win.opener=null
+ const doc=win.document
+ doc.title='Fix & Chill '+entry.ticket+' receipt'
+ const add=(parent,tag,label)=>{const el=doc.createElement(tag);el.textContent=label;parent.append(el);return el}
+ add(doc.head,'style',`
+ *{box-sizing:border-box}body{margin:0;background:#eef5f4;color:#122f33;font:15px/1.5 Arial,sans-serif}
+ main{max-width:580px;margin:32px auto;padding:36px;background:white;border-top:7px solid #14645e}
+ header,section{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+ h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:31px;color:#116a60}
+ small{color:#496468}b{text-align:right;overflow-wrap:anywhere}hr{margin:21px 0;border:0;border-top:1px dashed #95aaa9}
+ section{margin:7px 0}strong{letter-spacing:1px;font-size:12px}button{background:#135855;color:white;padding:13px;border:0;border-radius:7px;width:100%;margin-top:24px}
+ @media print{button{display:none}body{background:white;font-size:11pt}main{padding:0;margin:auto;break-inside:avoid}}
+ @media(max-width:450px){main{margin:0;padding:14px}header{display:block}body{font-size:13px}}`)
+ const main=add(doc.body,'main',''),head=add(main,'header','')
+ add(head,'h1','Fix & Chill');add(head,'strong',entry.amount<0?'REFUND RECEIPT':'PAYMENT RECEIPT')
+ add(main,'p','Mobile Phone Repair · 302-727-3842')
+ add(main,'small','fixandchillphonerepair.com · fixandchill1@gmail.com')
+ const line=(label,value)=>{const row=add(main,'section','');add(row,'span',label);add(row,'b',value)}
+ const sep=()=>add(main,'hr','')
+ sep()
+ line('Receipt',entry.payment_id?'FC-'+entry.payment_id.slice(0,12).toUpperCase():entry.ticket+' / '+Date.parse(entry.date))
+ line('Repair ticket',entry.ticket)
+ line('Transaction date',new Date(entry.date).toLocaleString('en-US',{timeZone:'America/New_York',timeZoneName:'short'}))
+ if(r?.private_data?.customer_name)line('Customer',r.private_data.customer_name)
+ if(r)line('Service',r.device.replace('\\nRepair: ',' · '))
+ sep()
+ add(main,'strong',entry.amount<0?'AMOUNT REFUNDED':'AMOUNT RECEIVED')
+ add(main,'h2',money(Math.abs(entry.amount))+' USD')
+ line('Payment method',entry.method)
+ if(ticket&&ticket.total!=null){
+ sep();add(main,'strong','CURRENT ACCOUNT SUMMARY')
+ line('Repair total',money(ticket.total))
+ if(ticket.credited)line('Credit',money(ticket.credited))
+ line('Net paid',money(ticket.paid))
+ if(!['Cancelled','Refunded'].includes(ticket.status))line('Balance due',money(Math.max(0,ticket.total-ticket.paid-(ticket.credited||0))))
+ else line('Status',ticket.status)
+ }
+ sep();add(main,'p','Thank you for choosing Fix & Chill.')
+ add(main,'small','Please keep this receipt and quote your repair ticket if you contact us.')
+ add(main,'button','Print / Save PDF').onclick=()=>win.print()
+}
+function historyBox(root,data,tickets){
  const details=document.createElement('details')
  root.append(details)
  paymentLine(details,'summary','Payment History ('+data.length+')')
  const list=paymentLine(details,'div','')
  list.style.cssText='max-height:310px;overflow:auto'
- for(const x of data)paymentLine(list,'p',[new Date(x.date).toLocaleString('en-US',{timeZone:'America/New_York'}),x.ticket,x.method,x.amount<0?'Refund '+money(-x.amount):money(x.amount),x.return?(x.return==='restock'?'Restocked ':'Scrapped ')+x.sku:''].filter(Boolean).join(' · '))
+ for(const x of data){const row=paymentLine(list,'p',[new Date(x.date).toLocaleString('en-US',{timeZone:'America/New_York'}),x.ticket,x.method,x.amount<0?'Refund '+money(-x.amount):money(x.amount),x.return?(x.return==='restock'?'Restocked ':'Scrapped ')+x.sku:''].filter(Boolean).join(' · '))
+ const print=paymentLine(row,'button','Receipt / PDF');print.type='button';print.className='secondary';print.onclick=()=>printReceipt(x,tickets)
+ }
  if(!data.length)list.textContent='No payments recorded.'
  return details
 }
@@ -419,7 +467,7 @@ async function showFinance(v){
  }
  paymentLine(finance,'p','Today’s receipts less refunds · Eastern time. Other totals count tickets across all dates.')
  if(unknown.length)paymentLine(finance,'p',unknown.length+' tickets excluded from balance: missing price or previous payment history.')
- historyBox(finance,d.history).open=!!expanded
+ historyBox(finance,d.history,d.tickets).open=!!expanded
  }catch{if(v===dashboardVersion)finance.textContent='Payments unavailable. Refresh to retry.'}
 }
 const finished=s=>['Repair Finished','Repair Completed','Delivered'].includes(s)
@@ -597,7 +645,7 @@ async function checkout(ticket){
  paymentLine(payDialog,'p','Saved · '+money(cents)).setAttribute('role','status')
  }catch{form.querySelector('p').textContent='Unconfirmed. Close and reopen Payments to verify history before retrying.'}
  }
- historyBox(payDialog,d.history)
+ historyBox(payDialog,d.history,d.tickets).open=d.history.length>0
  if(!payDialog.open)payDialog.showModal()
 }
 async function dashboard(){
@@ -847,7 +895,7 @@ booking.oninput=e=>{
  initialPayment()
  if(e.target.type!=='checkbox'){resetApproval();feedback.textContent=''}
 }
-function expanded(s){return s.toLowerCase().replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/\s+/g,' ').trim()}
+function expanded(s){return phoneCatalog.name(s).replace(/\u0307/g,'').replace(/ı/g,'i').replace(/\bc[\s-]*port\b/g,'charging port').replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/\s+/g,' ').trim()}
 function fullModel(i){
  const s=expanded(i.model)
  return i.brand==='Apple'&&/^(iphone\s*)?1[1-9] pro max$/.test(s)?'iPhone '+s.match(/\d+/)[0]+' Pro Max':i.model

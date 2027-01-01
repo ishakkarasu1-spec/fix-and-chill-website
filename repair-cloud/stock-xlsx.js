@@ -75,6 +75,31 @@ async function readInventoryWorkbook(file,items=[]){
  }
  return rows;
  }
+ if(book.querySelector('sheet[name="Guide"]')&&book.querySelector('sheet[name="Pixel"]')&&book.querySelector('sheet[name="Motorola"]')&&!tab){
+ const out=[StockData.labels],known=new Map(items.map(r=>[phoneCatalog.key(r),r]))
+ for(const sheet of Object.keys(phoneCatalog.models)){
+ const tabNode=book.querySelector('sheet[name="'+sheet+'"]')
+ if(!tabNode)invalid()
+ const [head,...lines]=await readTab(tabNode)
+ const labels=sheet==='iPad'?['Model','Aftermarket','Genuine','Apply zeros']:phoneCatalog.headers
+ if(!head||labels.some((l,i)=>head[i]!==l))invalid()
+ for(const line of lines){
+ const model=line[0].trim(),brand=phoneCatalog.brand(sheet),zero=line[labels.length-1].trim().toLowerCase()
+ if(!phoneCatalog.models[sheet].includes(model)||!['yes','no',''].includes(zero))throw Error('Check model and Apply zeros in '+sheet+' · '+model)
+ phoneCatalog.parts(sheet,model).forEach(([part,quality],j)=>{
+ const qty=line[j+1].trim()
+ if(!qty)return
+ if(!/^\d+$/.test(qty))throw Error('Enter a whole count for '+model+' · '+labels[j+1])
+ const old=known.get(phoneCatalog.key({brand,model,part,quality}))
+ if(!Number(qty)&&(zero!=='yes'||!old)||Number(qty)===old?.on_hand)return
+ if(old){
+ const values=StockData.values(old);values[5]=qty;out.push(values)
+ }else out.push(['',brand,model,part,quality,qty,'','',1,'','',0,'Review'])
+ })
+ }
+ }
+ return out
+ }
  const main=tab?await readTab(tab):[]
  if(!main.length&&!book.querySelector('sheet[name="iPhone"],sheet[name="Samsung"],sheet[name="iPad"]')){
  for(const sheet of book.querySelectorAll('sheet')){const rows=await readTab(sheet);if(rows.length)return rows}
@@ -90,7 +115,8 @@ async function readInventoryWorkbook(file,items=[]){
  const head=rows.shift()
  if(head?.[0]!=='Model'||!['On hand','Fiziksel adet'].includes(head[4])||head[6]!=='SKU')invalid()
  for(const [model,part,grade,color,count,price,sku,supply] of rows){
- if(!count.trim()&&!price.trim()&&!sku.trim()){out.unfilled.push([model,part,grade,color].filter(Boolean).join(' · '));continue}
+ const blank=!count.trim()&&!price.trim()&&!sku.trim()
+ if(blank)out.unfilled.push([model,part,grade,color].filter(Boolean).join(' · '))
  const brand=name==='Samsung'?'Samsung':'Apple'
  const grades=StockData.grades(brand,model,part)
  let quality=grade==='Genuine'?(brand==='Apple'?'Genuine Apple':'Original Quality'):grade
@@ -101,6 +127,10 @@ async function readInventoryWorkbook(file,items=[]){
  const order=/special order/i.test(supply)||(part==='Screen'&&(brand==='Samsung'||quality==='Genuine Apple'))
  const device=name==='iPad'&&color?model+' '+color:model
  const same=items.filter(i=>i.brand===brand&&i.model.trim().toLowerCase()===device.trim().toLowerCase()&&i.part===part&&i.quality===quality)
+ if(blank){
+ const canonical=s=>s.trim().toLowerCase().replace(/^iphone\s*(?=\d)/,'').replace(/\s*pm$/,' pro max')
+ if(items.some(i=>i.brand===brand&&canonical(i.model)===canonical(device)&&i.part===part&&i.quality===quality))continue
+ }
  const old=sku?items.find(i=>i.sku===sku.trim().toUpperCase()):same.length===1?same[0]:null
  if(old){
  const values=StockData.values(old)
