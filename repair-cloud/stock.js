@@ -56,6 +56,7 @@ function quality(){
 const review=$('#review'),anchor=form.parentNode,afterReview=review.nextSibling
 function exitModal(){
  if(!modal.open)return
+ for(const el of form.querySelectorAll('[data-compact]')){el.hidden=false;delete el.dataset.compact}
  delete f.quality.dataset.verifyScreen
  form.querySelector('button').textContent='Preview changes'
  form.querySelector('h3').textContent='Part details'
@@ -262,7 +263,7 @@ async function repairPart(sku,model){
  if(sku&&!item)throw Error()
  const template=model?.virtual?model:null
  if(template&&items.some(r=>phoneCatalog.key(r)===phoneCatalog.key(template)))return alert('Part already saved. Refresh parts and select it.')
- edit(item||template,true);if(!item)f.offer.value='Stock'
+ edit(item||template,true);if(!item||item.offer==='Review')f.offer.value='Stock'
  {
  form.querySelector('button').textContent='Save & assign to repair'
  form.querySelector('h3').textContent='Save to inventory and select for this repair. Book & reserve holds one unit. No Excel upload needed.'
@@ -273,16 +274,25 @@ async function repairPart(sku,model){
  if(item){
  f.quality.disabled=false
  f.quality.dataset.verifyScreen='1'
- form.querySelector('h3').textContent='Verify screen type and choose Stock or Order. This updates the existing SKU for all repairs.'
+ form.querySelector('h3').textContent=item.model+' · '+item.sku+' — Confirm the screen type. Saving updates this SKU in inventory.'
  }
  fill(f.quality,['Digitizer','LCD','Display Assembly'])
+ ;['Digitizer (touch glass)','LCD (display only)','Display Assembly (both)'].forEach((label,n)=>f.quality.options[n].text=label)
  f.quality.add(new Option('Choose screen type','',true,true),0)
  f.quality.value=''
  }else{
  form.querySelector('h3').textContent='Verify the screen type in Inventory before assigning this iPad part.'
  }
  }
- $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
+ if(item||template){
+ for(const key of ['revision','low_alert','plp_sku','ms_sku',...(item?['sku','brand']:[])]){
+ const label=f[key].parentElement
+ label.dataset.compact='1';label.hidden=true
+ }
+ }
+ $('fieldset').disabled=false;modal.append(form,review);modal.showModal()
+ const focus=!f.quality.value?f.quality:!Number(f.on_hand.value)&&f.offer.value==='Stock'?f.on_hand:item?f.repair_cents:f.model
+ focus.focus();modal.scrollTop=0
  }catch{alert('Unable to load inventory. Refresh and try again.')}
 }
 document.querySelector('#new-part').onclick=()=>repairPart()
