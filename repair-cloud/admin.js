@@ -923,6 +923,7 @@ async function updateJob(){
 setInterval(updateJob,30000)
 document.addEventListener('visibilitychange',updateJob)
 const partSearch=$('#part-search')
+let templateSource,templates
 function showParts(sku=''){
  fields.sku.length=1
  const hits=$('#part-hits');hits.replaceChildren()
@@ -947,6 +948,24 @@ function showParts(sku=''){
  hits.append(b)
  }
  }
+ let suggestions=0
+ if(partSearch.value.trim()&&!sku&&!continuing){
+ if(templateSource!==catalog){
+ templateSource=catalog
+ templates=phoneCatalog.missing(catalog).map(i=>{
+ const label=[i.brand,i.model,i.part,i.quality].join(' · ')
+ return {i,label,search:expanded(label),digits:expanded(i.model).match(/\d+/g)||[]}
+ })
+ }
+ for(const {i,label,search,digits} of templates){
+ if(!words.every(w=>/^\d+$/.test(w)?digits.includes(w):search.includes(w)))continue
+ const b=document.createElement('button')
+ b.type='button';b.textContent=label+' · Catalog only · 0 available · Set up part'
+ b.onclick=()=>document.dispatchEvent(new CustomEvent('fc-model-part',{detail:i}))
+ hits.append(b)
+ if(++suggestions===24)break
+ }
+ }
  const model=expanded(partSearch.value).match(/^(?:iphone\s*)?(\d{1,2})(?:\s+(pro max|pro|mini|plus))?$/)
  if(model){
  const label='iPhone '+model[1]+(model[2]?' '+model[2].replace(/\b\w/g,c=>c.toUpperCase()):'')
@@ -957,7 +976,8 @@ function showParts(sku=''){
  }
  $('#part-info').textContent=fields.sku.length===1?'No saved matches. Add a part or save the Excel preview to cloud.':(fields.sku.length-1)+' matches · Type to filter, then click a result. Orders can be scheduled later.'
  fields.sku.onchange()
- feedback.textContent=fields.sku.length===1?'No matching parts. Add a part or change your search.':''
+ if(suggestions)$('#part-info').textContent=(fields.sku.length-1)+' saved matches · '+suggestions+' catalog options shown. Set up pricing and stock or order before assigning.'
+ feedback.textContent=!suggestions&&fields.sku.length===1?'No matching parts. Add a part or change your search.':''
 }
 const reservation=$('#reservation-state')
 function openRepairPart(sku){

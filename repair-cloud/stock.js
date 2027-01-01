@@ -258,12 +258,14 @@ async function repairPart(sku,model){
  if(id!==epoch||workspace.hidden)return
  const item=sku?items.find(r=>r.sku===sku):null
  if(sku&&!item)throw Error()
- edit(item,true);if(!item)f.offer.value='Stock'
+ const template=model?.virtual?model:null
+ if(template&&items.some(r=>phoneCatalog.key(r)===phoneCatalog.key(template)))return alert('Part already saved. Refresh parts and select it.')
+ edit(item||template,true);if(!item&&!template)f.offer.value='Stock'
  if(item){
  form.querySelector('button').textContent='Save & assign to repair'
  form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Order needs no stock or appointment.'
  }
- if(model){f.model.value=model;f.on_hand.value='';quality()}
+ if(model&&!template){f.model.value=model;f.on_hand.value='';quality()}
  $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
  }catch{alert('Unable to load inventory. Refresh and try again.')}
 }
