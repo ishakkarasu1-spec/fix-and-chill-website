@@ -86,6 +86,7 @@ async function readInventoryWorkbook(file,items=[]){
  for(const line of lines){
  const model=line[0].trim(),brand=phoneCatalog.brand(sheet),zero=line[labels.length-1].trim().toLowerCase()
  if(!phoneCatalog.models[sheet].includes(model)||!['yes','no',''].includes(zero))throw Error('Check model and Apply zeros in '+sheet+' · '+model)
+ if(sheet==='iPad'&&model.endsWith('(Placeholder)')&&line.slice(1,3).some(q=>Number(q)!==0))throw Error('Future iPad placeholder. Leave quantities at zero.')
  phoneCatalog.parts(sheet,model).forEach(([part,quality],j)=>{
  const qty=line[j+1].trim()
  if(!qty)return

@@ -7,7 +7,7 @@ box.innerHTML=`<details><summary>Cloud inventory & pricing</summary>
 <fieldset disabled><button id="refreshStock">Refresh stock</button><button id="addStock">+ Add part / model</button>
 <button id="uploadStock">Upload Excel / CSV</button> <button id="exportStock" class="secondary">Download stock CSV</button>
 <details id="bulk"><summary>Import Excel or CSV</summary>
-<a href="FixChill-Stock-Count.xlsx" download>Download zero-count Excel catalog</a> · <a href="inventory-template.xlsx" download>Original template</a>
+<a href="FixChill-Stock-Count.xlsx?v=43" download>Download zero-count Excel catalog</a> · <a href="inventory-template.xlsx" download>Original template</a>
 <p>Choose a file, preview changes and select Save to cloud. Use Stock Count sheets, fill Inventory or use the iPhone, Samsung and iPad count sheets if Inventory is empty. Set Offer to Stock for available parts or Order for special orders. Up to 1,000 changes. Blank count rows add missing parts as Review and keep existing stock unchanged. Use revision 0 for new parts. Keep revisions when editing exports. Blank optional fields clear old values. Omitted items stay unchanged.</p>
 <label>Preview file<input type="file" accept=".xlsx,.csv"></label><div id="file-report" role="status"></div></details>
 <form hidden autocomplete="off"><h3>Part details</h3><div class="fields"></div>
