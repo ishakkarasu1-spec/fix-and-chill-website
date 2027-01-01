@@ -6,20 +6,32 @@
  if(resetting)history.replaceState(null,'',location.pathname)
  const sign=document.querySelector('#login-form'),change=document.querySelector('#new-password'),msg=document.querySelector('#reset-note')
  if(sign&&change&&msg){
- const send=document.querySelector('#forgot-password')
+ const forgot=document.querySelector('#forgot-password'),reset=document.querySelector('#request-reset'),send=reset.querySelector('button')
+ const heading=document.querySelector('#login h2')
+ function toggle(show){
+ sign.hidden=forgot.hidden=show;reset.hidden=!show
+ heading.textContent=show?'Reset your password':'Technician sign in'
+ msg.textContent=''
+ if(show){reset.elements.email.value=sign.elements.email.value;sign.elements.password.value='';reset.elements.email.focus()}
+ else{sign.elements.email.value=reset.elements.email.value;sign.elements.email.focus()}
+ }
+ forgot.onclick=()=>toggle(true)
+ document.querySelector('#back-login').onclick=()=>toggle(false)
  const request=(path,method,body,bearer)=>fetch(FC_CLOUD.projectUrl+'/auth/v1/'+path,{method,headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json',...(bearer?{Authorization:'Bearer '+bearer}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)})
- send.onclick=async()=>{
- const email=sign.elements.email
+ reset.onsubmit=async e=>{
+ e.preventDefault()
+ if(send.disabled)return
+ const email=reset.elements.email
  if(!email.reportValidity())return
  send.disabled=true
  try{
- const response=await request('recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),'POST',{email:email.value.trim()})
+ const response=await request('recover?redirect_to='+encodeURIComponent('https://fixandchillphonerepair.com/repair-cloud/index.html'),'POST',{email:email.value.trim()})
  msg.textContent=response.ok?'If your email is registered, check your inbox and spam folder for the reset link.':'Could not request a link. Please wait a minute and retry.'
  }catch{msg.textContent='Connection failed. Please try again.'}finally{send.disabled=false}
  }
  if(resetting&&!token)msg.textContent='This reset link is invalid or expired. Request a new one.'
  if(token){
- sign.hidden=true;change.hidden=false
+ sign.hidden=forgot.hidden=true;change.hidden=false
  document.querySelector('#login h2').textContent='Reset your password'
  change.onsubmit=async e=>{
  e.preventDefault()
@@ -28,7 +40,7 @@
  try{
  const res=await request('user','PUT',{password:change.elements.first.value},token)
  if(!res.ok){msg.textContent=res.status===422?'Choose a different, stronger password.':'Link expired or invalid. Return to sign in and request a new link.';return}
- clear();change.reset();change.hidden=true;sign.hidden=false;sign.reset()
+ clear();change.reset();change.hidden=true;sign.hidden=forgot.hidden=false;sign.reset()
  document.querySelector('#login h2').textContent='Technician sign in'
  msg.textContent='Password updated. Sign in with your new password.'
  }catch{msg.textContent='Connection failed. Please try again.'}finally{button.disabled=false}
