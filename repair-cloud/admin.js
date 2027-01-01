@@ -941,9 +941,9 @@ function showParts(sku=''){
  opt.dataset.offer=held?'Stock':i.offer;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if((ok||i.offer==="Order"&&i.repair_cents>0)&&sku===i.sku)opt.selected=true
- if(partSearch.value.trim()&&!sku){
+ if(partSearch.value.trim()&&(!sku||sku===i.sku&&!opt.selected)){
  const b=document.createElement('button')
- b.type='button';b.textContent=opt.textContent;b.dataset.sku=i.sku
+ b.type='button';b.textContent=opt.textContent+(i.offer==='Review'?' · Verify & select':'');b.dataset.sku=i.sku
  b.onclick=()=>openRepairPart(i.sku)
  hits.append(b)
  }
@@ -976,6 +976,7 @@ function showParts(sku=''){
  }
  $('#part-info').textContent=fields.sku.length===1?'No saved matches. Add a part or save the Excel preview to cloud.':(fields.sku.length-1)+' matches · Type to filter, then click a result. Orders can be scheduled later.'
  fields.sku.onchange()
+ if(fields.sku.value)$('#part-info').textContent='Selected part · Search again to change it.'
  if(suggestions)$('#part-info').textContent=(fields.sku.length-1)+' saved matches · '+suggestions+' catalog options shown. Set up pricing and stock or order before assigning.'
  feedback.textContent=!suggestions&&fields.sku.length===1?'No matching parts. Add a part or change your search.':''
 }
@@ -991,6 +992,12 @@ function partState(){
  if(choice?.value){
  reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number+' · Preference: '+(continuing.private_data.order_note||'None'):isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.')
  reservation.style.background='#fff2ce';return
+ }
+ const match=fields.sku.length===2?fields.sku.options[1]:null
+ if(match&&match.dataset.offer==='Review'){
+ reservation.style.background='#fff2ce'
+ reservation.textContent=match.textContent+' — Not selected. Click Verify & select above, confirm the part type and choose Stock to see appointment times.'
+ return
  }
  reservation.style.background=choice?.value?'#fff2ce':'#edf4f4'
  reservation.textContent=choice?.value?'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.':'No part selected'

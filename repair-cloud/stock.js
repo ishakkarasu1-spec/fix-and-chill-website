@@ -56,6 +56,7 @@ function quality(){
 const review=$('#review'),anchor=form.parentNode,afterReview=review.nextSibling
 function exitModal(){
  if(!modal.open)return
+ delete f.quality.dataset.verifyScreen
  form.querySelector('button').textContent='Preview changes'
  form.querySelector('h3').textContent='Part details'
  modal.close()
@@ -194,7 +195,7 @@ form.onsubmit=e=>{
  if(!modal.open)return preview(data,editing)
  if($('fieldset').disabled)return
  if(/^ipad/i.test(f.model.value.trim())&&f.part.value==='Screen'&&(!f.quality.value||['Aftermarket','Genuine Apple'].includes(f.quality.value)))throw Error('Choose Digitizer (touch glass), LCD (display), or Display Assembly (both) under Quality.')
- const [part]=D.validate(data,items)
+ const [part]=D.validate(data,items,editing&&!!modal.querySelector('[data-verify-screen]'))
  const old=items.find(i=>i.sku===part.sku)
  if(!part.repair_cents||part.offer!=='Order'&&(part.offer!=='Stock'||part.on_hand<=(old?.reserved??0)))throw Error('Set a repair price and choose Order or available Stock. No part assigned.')
  if(old&&D.values(old).every((v,i)=>v===D.values(part)[i])){
@@ -268,7 +269,12 @@ async function repairPart(sku,model){
  }
  if(model&&!template){f.model.value=model;f.on_hand.value='';quality()}
  if(/^ipad/i.test(f.model.value.trim())&&f.part.value==='Screen'&&['Aftermarket','Genuine Apple'].includes(f.quality.value)){
- if(!item){
+ if(!item||item.offer==='Review'&&!item.reserved){
+ if(item){
+ f.quality.disabled=false
+ f.quality.dataset.verifyScreen='1'
+ form.querySelector('h3').textContent='Verify screen type and choose Stock or Order. This updates the existing SKU for all repairs.'
+ }
  fill(f.quality,['Digitizer','LCD','Display Assembly'])
  f.quality.add(new Option('Choose screen type','',true,true),0)
  f.quality.value=''
