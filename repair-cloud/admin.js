@@ -549,7 +549,7 @@ function layout(){
  else a.removeAttribute('aria-current')
  }
  dashboard()
- if(page==='repairs'){$('#ticket-search').value='';renderTickets()}
+ if(page==='repairs'){viewingHidden=false;$('#ticket-search').value='';renderTickets()}
  $('#saved').hidden=page!=='repairs'
  $('#legacy-panel').hidden=page!=='import'
  $('#editor').hidden=true
@@ -918,7 +918,7 @@ function cloudView(){
  $('#cloud-heading').textContent=title
  $('#cloud-info').textContent='From saved cloud tickets · Select a record to edit it.'
  const groups=new Map()
- const entries=rows.filter(r=>key==='customers'?r.private_data?.customer_name:key==='waiting'?['Waiting for Part','Item Ordered','Item Shipped'].includes(r.status):r.private_data?.appointment)
+ const entries=rows.filter(r=>key==='customers'?r.private_data?.customer_name:key==='waiting'?['Waiting for Part','Item Ordered','Item Shipped'].includes(r.status):r.status!=='Cancelled'&&r.private_data?.appointment)
  if(key==='appointments')entries.sort((a,b)=>Date.parse(a.private_data.appointment)-Date.parse(b.private_data.appointment))
  for(const r of entries){
   const d=r.private_data||{},b=document.createElement('button')
@@ -950,6 +950,12 @@ function route(){
 }
 new MutationObserver(route).observe($('#workspace'),{attributes:true,attributeFilter:['hidden']})
 window.addEventListener('hashchange',route)
+const hiddenToggle=document.createElement('button')
+hiddenToggle.type='button';hiddenToggle.className='secondary'
+let viewingHidden=false
+const isHidden=r=>r.private_data?.hidden_status===r.status?!!r.private_data.hidden_repair:r.status==='Cancelled'
+hiddenToggle.onclick=()=>{viewingHidden=!viewingHidden;$('#ticket-search').value='';renderTickets()}
+$('#search-count').before(hiddenToggle)
 layout()
 const finder=$('#lookup'),results=$('#found')
 let contacts=[],contactError=false,lookupVersion=0
@@ -1011,7 +1017,7 @@ function findPeople(){
  open.textContent='View ticket'
  open.onclick=()=>{
  closeSearch()
- const show=()=>{$('#ticket-search').value=x.ticket;renderTickets();$('#saved').scrollIntoView()}
+ const show=()=>{viewingHidden=rows.some(r=>r.ticket_number===x.ticket&&isHidden(r));$('#ticket-search').value=x.ticket;renderTickets();$('#saved').scrollIntoView()}
  if(location.hash==='#repairs')show()
  else{addEventListener('hashchange',show,{once:true});location.hash='repairs'}
  }
@@ -1164,8 +1170,11 @@ async function showTracking(r,replace=false){
 }
 function renderTickets(){
  const query=$('#ticket-search').value.trim().toLocaleLowerCase(),digits=query.replace(/\D/g,'');
- const matches=rows.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
- $('#search-count').textContent=matches.length+' of '+rows.length+' records';
+ const hiddenCount=rows.filter(isHidden).length
+ hiddenToggle.textContent=viewingHidden?'Back to Repairs':'Hidden ('+hiddenCount+')'
+ const visible=rows.filter(r=>isHidden(r)===viewingHidden)
+ const matches=visible.filter(r=>{const d=r.private_data||{};return [r.ticket_number,r.device,d.customer_name,d.customer_email,d.customer_phone].some(v=>String(v||'').toLocaleLowerCase().includes(query))||(digits.length>=3&&/^[+()\d\s.-]+$/.test(query)&&String(d.customer_phone||'').replace(/\D/g,'').includes(digits));});
+ $('#search-count').textContent=matches.length+' of '+visible.length+(viewingHidden?' hidden repairs':' repairs');
  $('#tickets').replaceChildren();if(!rows.length){$('#tickets').textContent='No online records yet.';return;}
  if(!matches.length){$('#tickets').textContent='No matching repair records.';return;}
  matches.forEach(r=>{
@@ -1178,16 +1187,15 @@ function renderTickets(){
  scheduleOrderButton(card,r)
  }
  }
- for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],['Delete ticket',async()=>{
- if(!confirm('Permanently delete '+r.ticket_number+'? Its tracking link will stop working. This cannot be undone.'))return
- const result=await api('/rest/v1/rpc/fc_delete_ticket','POST',{ticket:r.id,expected:r.updated_at,number_text:r.ticket_number})
- if(!result.deleted){alert(result.linked?'This ticket has appointment or inventory history. Cancel the appointment or mark the ticket Cancelled to keep that history.':'Ticket changed. Refresh before deleting.');return}
+ for(const [label,fn] of [['Edit',async()=>edit(r)],['View tracking link',()=>showTracking(r)],['Create / replace tracking link',()=>showTracking(r,true)],['Disable tracking',async()=>{const updated=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id,'PATCH',{tracking_enabled:false,tracking_token_hash:null});if(!updated.length)throw Error('Record was not updated.');resetShare();$('#links').hidden=true;$('#tracking-link').value='';await refresh();note('Tracking disabled for '+r.ticket_number); } ],[viewingHidden?'Unhide':'Hide',async()=>{
+ const hide=!isHidden(r)
+ if(hide&&!confirm('Hide '+r.ticket_number+' from Repairs? Appointments, stock, tracking and payments stay unchanged. Find it under Hidden.'))return
+ const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{private_data:{...r.private_data,hidden_status:r.status,hidden_repair:hide}})
+ if(!saved.length)throw Error('Record changed. Refresh and try again.')
  if(editing===r.id)clear()
- $('#ticket-search').value=''
- resetShare();$('#links').hidden=true
- await refresh();note('Deleted '+r.ticket_number)
+ await refresh();note(r.ticket_number+(hide?' moved to Hidden.':' visible in Repairs.'))
  }]]){
- const b=document.createElement('button');b.textContent=label;b.className=label==='Delete ticket'?'danger':'secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
+ const b=document.createElement('button');b.textContent=label;b.className='secondary';b.addEventListener('click',()=>busy(b,fn));card.append(b);
  }
  paymentLine(card,'strong',balanceText(r)).style.display='block'
  const pay=paymentLine(card,'button',paymentLabel(r.status))
