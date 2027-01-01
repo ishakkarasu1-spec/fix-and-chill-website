@@ -478,18 +478,23 @@ async function receiptChoice(r,i){
 }
 function scheduleOrderButton(parent,r){
  const d=r.private_data
- const btn=document.createElement('button');btn.textContent='Schedule received part'
+ const receive=r.status!=='Item Received'
+ const btn=document.createElement('button');btn.textContent=receive?'Mark Item Received & schedule':'Schedule received part'
  btn.type='button'
  btn.onclick=async()=>busy(btn,async()=>{
+ try{
  if(parent===editorPay&&(form.elements.status.value!==r.status||form.elements.customer_name.value.trim()!==d.customer_name||form.elements.customer_phone.value.trim()!==d.customer_phone||Math.round(form.elements.customer_price.valueAsNumber*100)!==d.price_cents)){alert('Save changes before scheduling.');return}
  let list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
  const i=list.find(x=>x.sku===d.order_sku)
  if(!i)throw Error('Order part missing. Refresh inventory.')
  const choice=await receiptChoice(r,i)
  if(!choice)return
- if(choice.mode!=='held'){
-  const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{private_data:{...d,receipt_choice:choice}})
+ if(receive&&choice.mode==='held'&&!confirm('Confirm delivery for '+r.ticket_number+' and choose a visit time?'))return
+ if(receive||choice.mode!=='held'){
+  const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{status:'Item Received',private_data:{...d,receipt_choice:choice}})
   if(!saved.length)throw Error('Refresh the ticket and try again.')
+  r=saved[0]
+  if(editing===r.id)clear()
   await refresh()
   list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
  }
@@ -500,6 +505,7 @@ function scheduleOrderButton(parent,r){
  partSearch.value=d.order_sku;catalog=list;partEpoch++;showParts(d.order_sku)
  fields.quote.value=(d.price_cents/100).toFixed(2)
  $('#start-job').click()
+ }catch(e){alert(e.message);throw e}
  })
 
  parent.append(btn)
@@ -651,7 +657,7 @@ function layout(){
  $('#links').hidden=true
  if($('#stock details'))$('#stock details').open=page==='stock'
  if(!active)window.scrollTo(0,0)
- if(active){choose(opening?'new':'list');opening=false;window.scrollTo(0,0)}
+ if(active){choose(opening?'new':'list');opening=false;window.scrollTo(0,0);if(continuing)requestAnimationFrame(()=>jobDate.scrollIntoView({block:'center'}))}
 }
 addEventListener('hashchange',layout)
 queue.dataset.ready='yes'
@@ -1359,7 +1365,7 @@ function renderTickets(){
  const d=r.private_data,info=document.createElement('p')
  info.textContent=[d.order_sku,d.order_quality,d.service_address,d.order_note].filter(Boolean).join(' · ')
  card.append(info)
- if(r.status==='Item Received'&&!d.appointment){
+ if(['Item Ordered','Item Shipped','Waiting for Part','Item Received'].includes(r.status)&&!d.appointment){
  scheduleOrderButton(card,r)
  }
  }
@@ -1376,7 +1382,7 @@ function renderTickets(){
  paymentLine(card,'strong',balanceText(r)).style.display='block'
  const pay=paymentLine(card,'button','Payments')
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
- ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
+ if(!r.private_data?.order_sku||!['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
  });
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
