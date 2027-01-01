@@ -456,15 +456,43 @@ function repairSummary(card,r){
 }
 const editorPay=document.createElement('div')
 form.elements.customer_price.closest('label').after(editorPay)
+async function receiptChoice(r,i){
+ const lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op:'list',s:null,h:null,rev:null,approved:false})
+ if(lines.some(x=>x.sku===i.sku&&x.state==='held'))return {mode:'held',revision:i.revision}
+ const free=i.on_hand-i.reserved
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog')
+  paymentLine(dialog,'h3','Receive and reserve · '+r.ticket_number)
+  paymentLine(dialog,'p',i.model+' · '+i.part+' · '+i.sku)
+  paymentLine(dialog,'p','Confirm physical delivery. One unit will be reserved for this customer.')
+  const add=(label,mode)=>{
+   const b=paymentLine(dialog,'button',label);b.type='button'
+   b.onclick=()=>dialog.close(mode)
+  }
+  if(free>0)add('Already counted · Reserve one of '+free,'existing')
+  add('New delivery · Add 1 and reserve','new')
+  add('Cancel','cancel')
+  dialog.onclose=()=>{dialog.remove();resolve(['new','existing'].includes(dialog.returnValue)?{mode:dialog.returnValue,revision:i.revision}:null)}
+  document.body.append(dialog);dialog.showModal()
+ })
+}
 function scheduleOrderButton(parent,r){
  const d=r.private_data
  const btn=document.createElement('button');btn.textContent='Schedule received part'
  btn.type='button'
  btn.onclick=async()=>busy(btn,async()=>{
  if(parent===editorPay&&(form.elements.status.value!==r.status||form.elements.customer_name.value.trim()!==d.customer_name||form.elements.customer_phone.value.trim()!==d.customer_phone||Math.round(form.elements.customer_price.valueAsNumber*100)!==d.price_cents)){alert('Save changes before scheduling.');return}
- const list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ let list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
  const i=list.find(x=>x.sku===d.order_sku)
- if(!i||i.offer!=='Stock'||i.on_hand<=i.reserved||!i.repair_cents){alert('In Inventory, update '+d.order_sku+' with the actual quantity received and choose Stock. Then schedule here.');return}
+ if(!i)throw Error('Order part missing. Refresh inventory.')
+ const choice=await receiptChoice(r,i)
+ if(!choice)return
+ if(choice.mode!=='held'){
+  const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+r.id+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{private_data:{...d,receipt_choice:choice}})
+  if(!saved.length)throw Error('Refresh the ticket and try again.')
+  await refresh()
+  list=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+ }
  booking.reset();continuing=r
  const preferred=d.order_note?.match(/^\d{4}-\d{2}-\d{2}/)?.[0]
  if(preferred&&preferred>=eastern(Date.now()))jobDate.value=preferred
@@ -483,7 +511,7 @@ function editorPayments(r){
  const d=r.private_data
  paymentLine(editorPay,'p',d.appointment?'Appointment · '+localET(d.appointment).replace('T',' ')+' ET':'Order · '+d.order_sku+' · '+(d.order_note||'No preferred time'))
  if(!d.appointment&&r.status==='Item Received')scheduleOrderButton(editorPay,r)
- else if(!d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))paymentLine(editorPay,'p','When the part arrives, update its quantity and choose Stock in Inventory. Save Item Received here to schedule this ticket.')
+ else if(!d.appointment&&['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))paymentLine(editorPay,'p','Save Item Received to reserve this delivery for the customer, then schedule the visit.')
  }
  ticketVisit(editorPay,r)
  const b=paymentLine(editorPay,'button','Payments')
@@ -755,7 +783,7 @@ async function checkSlots(){
  slotStatus.textContent='Checking calendar and inventory…'
  timeOptions.options[0].text='Checking availability…'
  try{
- const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
+ const d=await api(continuing?'/rest/v1/rpc/fc_received_options':'/rest/v1/rpc/fc_visit_options','POST',{ticket_id:continuing?.id,part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
  if(v!==optionsVersion)return
  if(d.refresh){await reloadParts();slotStatus.textContent='Stock changed. Check the part and price again.';return}
  if(d.manual){
@@ -832,7 +860,7 @@ async function updateJob(){
  return
  }
  if(!fields.sku.value||!fields.address.value.trim()||!jobDate.value||timePick.required||!suggestions.querySelector("[data-time]"))return
- const d=await api('/rest/v1/rpc/fc_visit_options','POST',{part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:fields.address.value,earliest:fromET(jobDate.value+'T09:30').toISOString()})
+ const d=await api(continuing?'/rest/v1/rpc/fc_received_options':'/rest/v1/rpc/fc_visit_options','POST',{ticket_id:continuing?.id,part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:fields.address.value,earliest:fromET(jobDate.value+'T09:30').toISOString()})
  if(id!==partEpoch||v!==optionsVersion||booking.hidden||fields.sku.disabled||document.querySelector('dialog[open]'))return
  if(d.refresh||d.times&&d.times.map(localET).join()!==Array.from(suggestions.children,b=>b.dataset.time).join())queueSlots()
  }catch{if(v===optionsVersion)feedback.textContent='Live refresh unavailable. Check stock and times before booking.'}
@@ -851,9 +879,11 @@ function showParts(sku=''){
  const free=i.on_hand-i.reserved
  const name=[i.brand,fullModel(i),i.part,i.quality,i.sku].filter(Boolean).join(' · ')
  if(!words.every(w=>/^\d+$/.test(w)?expanded(fullModel(i)).match(/\d+/g)?.includes(w):expanded(name).includes(w))||i.offer==='Disabled')continue
- const ok=i.offer==='Stock'&&free>0&&i.repair_cents>0
- const opt=new Option(name+' · '+(i.repair_cents?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+(ok?free+' available':i.offer==='Order'?'Special order':i.offer==='Review'?'Review required':'Unavailable'),i.sku)
- opt.dataset.offer=i.offer;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
+ const held=continuing?.private_data.order_sku===i.sku
+ if(continuing&&!held)continue
+ const ok=held||i.offer==='Stock'&&free>0&&i.repair_cents>0
+ const opt=new Option(name+' · '+(i.repair_cents?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+(held?'Reserved for this repair':ok?free+' available':i.offer==='Order'?'Special order':i.offer==='Review'?'Review required':'Unavailable'),i.sku)
+ opt.dataset.offer=held?'Stock':i.offer;opt.dataset.rev=i.revision;opt.dataset.price=i.repair_cents
  fields.sku.add(opt)
  if((ok||i.offer==="Order"&&i.repair_cents>0)&&sku===i.sku)opt.selected=true
  if(partSearch.value.trim()&&!sku){
@@ -998,7 +1028,18 @@ function directory(){
 function personText(x){return [x.name||'Name missing',x.phone||'No phone',x.email||'No email'].join(' · ')}
 function showCustomers(out){
  $('#cloud-info').textContent='Includes hidden and cancelled repairs. Select a customer for contact links and repair history.'+(contactError?' Imported contacts unavailable.':'')
- for(const x of directory()){
+ const search=document.createElement('input'),list=document.createElement('div'),count=document.createElement('p')
+ search.type='search';search.placeholder='Search all customers by name, phone, email or ticket number'
+ search.setAttribute('aria-label',search.placeholder)
+ out.append(search,count,list)
+ const latest=x=>Math.max(0,...x.tickets.map(r=>Date.parse(r.created_at)||0))
+ const people=directory().sort((a,b)=>latest(b)-latest(a))
+ const draw=()=>{
+ list.replaceChildren()
+ const q=search.value.trim().toLowerCase()
+ const found=q?people.filter(x=>[x.name,x.email,x.phone,...x.tickets.flatMap(t=>[t.ticket_number,t.private_data?.customer_email])].some(v=>String(v||'').toLowerCase().includes(q))||(/^[+()\d .-]+$/.test(q)&&digits(q)&&digits(x.phone).includes(digits(q)))):people.slice(0,10)
+ count.textContent=found.length+' of '+people.length+' customers'+(!q&&people.length>10?' · Latest 10 by repair date':'')
+ for(const x of found){
   const group=document.createElement('details')
   group.style.overflowWrap='anywhere'
   paymentLine(group,'summary',personText(x))
@@ -1011,9 +1052,11 @@ function showCustomers(out){
    const b=paymentLine(group,'button',[r.ticket_number,r.device,r.status,isHidden(r)&&'Hidden',balanceText(r)].filter(Boolean).join(' · '))
    b.type='button';b.className='secondary';b.onclick=()=>edit(r)
   }
-  out.append(group)
+  list.append(group)
  }
- if(!out.children.length)out.textContent='No saved customers.'
+ if(!list.children.length)list.textContent=q?'No matching customers.':'No saved customers.'
+ }
+ search.oninput=draw;draw()
 }
 function cloudView(){
  const key=location.hash.slice(1)
@@ -1223,7 +1266,7 @@ async function refresh(){
  const data=await payments({}).catch(()=>null)
  if(v!==sessionVersion)return
  balances=new Map((data?.tickets||[]).map(x=>[x.id,x]))
- rows=await api('/rest/v1/fc_repair_tickets?select=id,source_id,ticket_number,device,status,estimated_completion,public_message,tracking_enabled,tracking_expires_at,updated_at,private_data&order=updated_at.desc');
+ rows=await api('/rest/v1/fc_repair_tickets?select=id,source_id,ticket_number,device,status,estimated_completion,public_message,tracking_enabled,tracking_expires_at,updated_at,created_at,private_data&order=updated_at.desc,id.desc');
  renderTickets();cloudView();dashboard();if(finder.value)findPeople();
 }
 $('#ticket-search').addEventListener('input',renderTickets);
@@ -1302,11 +1345,13 @@ function renderTickets(){
  if(!hiddenCount)viewingHidden=false
  hiddenToggle.textContent=(viewingHidden?'Collapse hidden':'Hidden')+' ('+hiddenCount+')'
  hiddenToggle.setAttribute('aria-expanded',String(viewingHidden))
- $('#search-count').textContent=(matches.length-hiddenCount)+' of '+rows.filter(r=>!isHidden(r)).length+' visible repairs'
+ const visible=matches.filter(r=>!isHidden(r)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
+ const shown=query?visible:visible.slice(0,5)
+ $('#search-count').textContent=shown.length+' of '+rows.filter(r=>!isHidden(r)).length+' visible repairs'+(!query&&visible.length>5?' · Latest 5 · Search all repairs above':'')
  $('#tickets').replaceChildren();if(!rows.length){$('#tickets').textContent='No online records yet.';return;}
  if(!matches.length){$('#tickets').textContent='No matching repair records.';return;}
  if(hiddenCount)$('#tickets').append(hiddenToggle)
- matches.forEach(r=>{
+ shown.concat(matches.filter(isHidden)).forEach(r=>{
  const hidden=isHidden(r)
  if(hidden&&!viewingHidden)return
  const card=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=[r.ticket_number,r.private_data?.customer_name||'Customer name not added',r.device.replace('\nRepair: ',' / ')].join(' — ');p.textContent=statusLabel(r.status)+(r.private_data?.price_cents!=null?' · $'+(r.private_data.price_cents/100).toFixed(2):'')+' · Tracking '+(r.tracking_enabled&&new Date(r.tracking_expires_at)>new Date()?'active':'inactive');card.append(h,p);repairSummary(card,r);ticketVisit(card,r);const contact=document.createElement('p');contact.textContent=[r.private_data?.customer_phone,r.private_data?.customer_email].filter(Boolean).join(' | ');if(contact.textContent)card.append(contact);
@@ -1343,6 +1388,15 @@ form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>
  return
  }
  if(form.elements.customer_price.value!=='')record.private_data.price_cents=Math.round(form.elements.customer_price.valueAsNumber*100)
+ const original=rows.find(r=>r.id===editing)
+ if(original&&record.status==='Item Received'&&original.status!==record.status&&original.private_data.order_sku&&!original.private_data.appointment){
+  const i=(await api('/rest/v1/rpc/fc_inventory_list','POST',{})).find(x=>x.sku===original.private_data.order_sku)
+  if(!i)throw Error('Order part missing. Refresh inventory.')
+  const choice=await receiptChoice(original,i)
+  if(!choice)return
+  record.private_data.receipt_choice=choice
+ }
+ if(original&&finished(record.status)&&!finished(original.status)&&!confirm('Finish repair and deduct all parts still reserved for this ticket?'))return
  const isNew=!editing;const saved=await api('/rest/v1/fc_repair_tickets'+(editing?'?id=eq.'+editing+(editStamp?'&updated_at=eq.'+encodeURIComponent(editStamp):''):''),editing?'PATCH':'POST',record);if(!saved.length)throw Error('No record was saved. Refresh and try again.');editing=saved[0].id;editStamp=saved[0].updated_at;editorPayments(saved[0]);$('#editor-title').textContent='Edit '+record.ticket_number;await refresh();note('Saved online. Customer tracking reflects these fields.');if(isNew&&saved[0].tracking_enabled)await showTracking(saved[0]);
  });});
 function loadLocal(){
