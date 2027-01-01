@@ -191,12 +191,13 @@ form.onsubmit=e=>{
  e.preventDefault()
  try{
  const data=[D.fields.map(k=>custom[k]&&f[k].value==='Other'?custom[k].value:f[k].value)]
- if(!modal.open||!editing)return preview(data,editing&&!modal.open)
+ if(!modal.open)return preview(data,editing)
  if($('fieldset').disabled)return
+ if(/^ipad/i.test(f.model.value.trim())&&f.part.value==='Screen'&&(!f.quality.value||['Aftermarket','Genuine Apple'].includes(f.quality.value)))throw Error('Choose Digitizer (touch glass), LCD (display), or Display Assembly (both) under Quality.')
  const [part]=D.validate(data,items)
  const old=items.find(i=>i.sku===part.sku)
- if(!part.repair_cents||part.offer!=='Order'&&(part.offer!=='Stock'||part.on_hand<=old.reserved))throw Error('Set a repair price and choose Order or available Stock. No part assigned.')
- if(D.values(old).every((v,i)=>v===D.values(part)[i])){
+ if(!part.repair_cents||part.offer!=='Order'&&(part.offer!=='Stock'||part.on_hand<=(old?.reserved??0)))throw Error('Set a repair price and choose Order or available Stock. No part assigned.')
+ if(old&&D.values(old).every((v,i)=>v===D.values(part)[i])){
  cancel();document.dispatchEvent(new CustomEvent('fc-part-added',{detail:part}))
  }else load([part])
  }catch(err){alert(err.message)}
@@ -260,12 +261,21 @@ async function repairPart(sku,model){
  if(sku&&!item)throw Error()
  const template=model?.virtual?model:null
  if(template&&items.some(r=>phoneCatalog.key(r)===phoneCatalog.key(template)))return alert('Part already saved. Refresh parts and select it.')
- edit(item||template,true);if(!item&&!template)f.offer.value='Stock'
- if(item){
+ edit(item||template,true);if(!item)f.offer.value='Stock'
+ {
  form.querySelector('button').textContent='Save & assign to repair'
- form.querySelector('h3').textContent='Assign part · Changes update inventory for all customers. Order needs no stock or appointment.'
+ form.querySelector('h3').textContent='Save to inventory and select for this repair. Book & reserve holds one unit. No Excel upload needed.'
  }
  if(model&&!template){f.model.value=model;f.on_hand.value='';quality()}
+ if(/^ipad/i.test(f.model.value.trim())&&f.part.value==='Screen'&&['Aftermarket','Genuine Apple'].includes(f.quality.value)){
+ if(!item){
+ fill(f.quality,['Digitizer','LCD','Display Assembly'])
+ f.quality.add(new Option('Choose screen type','',true,true),0)
+ f.quality.value=''
+ }else{
+ form.querySelector('h3').textContent='Verify the screen type in Inventory before assigning this iPad part.'
+ }
+ }
  $('fieldset').disabled=false;modal.append(form,review);modal.showModal();(item?f.repair_cents:f.model).focus()
  }catch{alert('Unable to load inventory. Refresh and try again.')}
 }
