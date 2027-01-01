@@ -390,6 +390,60 @@ document.body.append(payDialog)
 function paymentLine(root,tag,value){
  const el=document.createElement(tag);el.textContent=value;root.append(el);return el
 }
+function receiptFile(main,filename){
+ const canvas=document.createElement('canvas')
+ canvas.width=1530;canvas.height=1980
+ const ctx=canvas.getContext('2d')
+ ctx.scale(2.5,2.5)
+ ctx.fillStyle='white';ctx.fillRect(0,0,612,792)
+ ctx.fillStyle='#14645e';ctx.fillRect(42,36,528,6)
+ function draw(scale,paint){
+ let y=60
+ const font=(size,bold)=>{ctx.font=(bold?'bold ':'')+size*scale+'px Arial'}
+ function text(value,x,width,size,bold=false,right=false,color='#16383b'){
+ font(size,bold);ctx.fillStyle=color;ctx.textAlign=right?'right':'left'
+ let line='',h=0
+ for(const ch of value){
+ if(line&&ctx.measureText(line+ch).width>width){if(paint)ctx.fillText(line,x,y+h);h+=size*1.25*scale;line=''}
+ line+=ch
+ }
+ if(paint)ctx.fillText(line,x,y+h)
+ return h
+ }
+ for(const el of main.children){
+ const tag=el.tagName
+ if(tag==='HR'){
+ if(paint){ctx.fillStyle='#bacdca';ctx.fillRect(42,y-6,528,0.7)}
+ y+=13*scale
+ }else if(tag==='SECTION'||tag==='HEADER'){
+ const head=tag==='HEADER'
+ if(head)y+=10*scale
+ y+=Math.max(text(el.firstChild.textContent,42,180,head?25:11,head),text(el.lastChild.textContent,570,332,head?13:11,true,true))
+ y+=(head?27:20)*scale
+ }else if(['P','SMALL','STRONG','H2'].includes(tag)){
+ const amount=tag==='H2'
+ if(amount)y+=9*scale
+ y+=text(el.textContent,42,528,amount?25:tag==='SMALL'?10:12,amount||tag==='STRONG',false,amount?'#116a60':'#16383b')+(amount?29:20)*scale
+ }
+ }
+ return y
+ }
+ let scale=1
+ while(draw(scale,false)>765)scale*=0.94
+ draw(scale,true)
+ const jpg=atob(canvas.toDataURL('image/jpeg',0.96).split(',')[1])
+ const page='q 612 0 0 792 0 0 cm /Image Do Q'
+ let pdf='%PDF-1.4\n',offsets=[]
+ function obj(value){offsets.push(pdf.length);pdf+=offsets.length+' 0 obj\n'+value+'\nendobj\n'}
+ obj('<< /Type /Catalog /Pages 2 0 R >>')
+ obj('<< /Type /Pages /Count 1 /Kids [3 0 R] >>')
+ obj('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Image 4 0 R >> >> /Contents 5 0 R >>')
+ obj('<< /Type /XObject /Subtype /Image /Width 1530 /Height 1980 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'+jpg+'\nendstream')
+ obj('<< /Length '+page.length+' >>\nstream\n'+page+'\nendstream')
+ const start=pdf.length
+ pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF'
+ return new File([Uint8Array.from(pdf,c=>c.charCodeAt(0))],filename,{type:'application/pdf'})
+}
 function printReceipt(entry,tickets){
  const ticket=tickets.find(t=>t.number===entry.ticket)
  const r=rows.find(t=>t.ticket_number===entry.ticket)
@@ -406,7 +460,8 @@ function printReceipt(entry,tickets){
  h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:31px;color:#116a60}
  small{color:#496468}b{text-align:right;overflow-wrap:anywhere}hr{margin:21px 0;border:0;border-top:1px dashed #95aaa9}
  section{margin:7px 0}strong{letter-spacing:1px;font-size:12px}button{background:#135855;color:white;padding:13px;border:0;border-radius:7px;width:100%;margin-top:24px}
- @media print{button{display:none}body{background:white;font-size:11pt}main{padding:0;margin:auto;break-inside:avoid}}
+ .actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1 1 110px}button{cursor:pointer}form{margin-top:18px}input{display:block;width:100%;padding:10px;margin:8px 0;font:inherit}button:hover{background:#0a403c}
+ @media print{button,form,.actions{display:none}body{background:white;font-size:11pt}main{padding:0;margin:auto;break-inside:avoid}}
  @media(max-width:450px){main{margin:0;padding:14px}header{display:block}body{font-size:13px}}`)
  const main=add(doc.body,'main',''),head=add(main,'header','')
  add(head,'h1','Fix & Chill');add(head,'strong',entry.amount<0?'REFUND RECEIPT':'PAYMENT RECEIPT')
@@ -440,7 +495,43 @@ function printReceipt(entry,tickets){
  }
  sep();add(main,'p','Thank you for choosing Fix & Chill.')
  add(main,'small','Please keep this receipt and quote your repair ticket if you contact us.')
- add(main,'button','Print / Save PDF').onclick=()=>win.print()
+ const subject='Fix & Chill '+(entry.amount<0?'refund':'payment')+' receipt '+entry.ticket
+ const body=Array.from(main.children,el=>el.tagName==='HR'?'':Array.from(el.children,x=>x.textContent).join(' · ')||el.textContent).join('\r\n')
+ const file=()=>receiptFile(main,'Fix-Chill-'+entry.ticket+'-'+(entry.payment_id||Date.parse(entry.date))+'.pdf')
+ const tools=add(main,'div','')
+ tools.className='actions'
+ add(tools,'button','Print').onclick=()=>win.print()
+ add(tools,'button','Download PDF').onclick=()=>{
+ const link=doc.createElement('a'),pdf=file()
+ link.download=pdf.name;link.href=win.URL.createObjectURL(pdf)
+ doc.body.append(link);link.click();link.remove();win.setTimeout(()=>win.URL.revokeObjectURL(link.href),60000)
+ }
+ const email=add(tools,'button','Email Receipt')
+ const panel=add(main,'form','')
+ panel.hidden=true
+ const label=add(panel,'label','Customer email')
+ const address=add(label,'input','')
+ address.type='email';address.required=true;address.maxLength=254
+ address.value=r?.private_data?.customer_email||''
+ add(panel,'small','Opens a draft with the receipt in the message. Review and send in your email app. To attach a PDF, download it first.')
+ add(panel,'button','Open email draft')
+ email.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)address.focus()}
+ panel.onsubmit=e=>{
+ e.preventDefault()
+ const to=address.value.trim()
+ if(!win.confirm('Open a receipt draft for '+to+'?'))return
+ win.location.href='mailto:'+encodeURIComponent(to).replace('%40','@')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)
+ }
+ if(win.navigator.canShare&&win.navigator.share){
+ const share=add(panel,'button','Share PDF…');share.type='button'
+ share.onclick=async()=>{
+ try{
+ const files=[file()]
+ if(!win.navigator.canShare({files}))throw Error()
+ await win.navigator.share({files,title:subject})
+ }catch(e){if(e.name!=='AbortError')win.alert('Download the PDF and attach it in your email app.')}
+ }
+ }
 }
 function historyBox(root,data,tickets){
  const details=document.createElement('details')
