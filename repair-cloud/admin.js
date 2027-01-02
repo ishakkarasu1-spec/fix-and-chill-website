@@ -707,7 +707,7 @@ function repairSummary(card,r){
  const visit=x?.visit_at
  const cancelled=['Cancelled','Refunded'].includes(r.status)
  const time=cancelled?'Cancelled':visit?new Date(visit).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':done?'No visit on file':x?'Not scheduled':'Check calendar'
- const repair=done?(pay==='Paid in Full'?'Completed & Paid':'Repair Done'):['Item Shipped','Item Ordered'].includes(r.status)?'Waiting for Part':r.status==='Item Received'?'Part received':r.status==='Booked'&&!visit?'Request received':statusLabel(r.status)
+ const repair=r.status==='Appointment Pending'?(FC_FORMAT.device(r.device).repair||'Repair request'):done?(pay==='Paid in Full'?'Completed & Paid':'Repair Done'):['Item Shipped','Item Ordered'].includes(r.status)?'Waiting for Part':r.status==='Item Received'?'Part received':r.status==='Booked'&&!visit?'Request received':statusLabel(r.status)
  for(const [key,value] of [['Part',partLabel(r,x?.part_states)],['Appointment',time],['Repair',repair],['Payment',pay]]){
  const box=paymentLine(grid,'div','')
  box.style.cssText='padding:11px;background:#edf5f4;border-radius:10px'
@@ -1722,7 +1722,7 @@ $('#recipient-email').addEventListener('input',updateEmail);
 $('#customer-message').addEventListener('input',updateEmail);
 $('#create-ticket').onclick=()=>{clear();$('#editor').hidden=false;$('#editor').scrollIntoView();form.elements.ticket_number.focus()}
 $('#close-editor').onclick=()=>{$('#editor').hidden=true;clear()}
-function clear(){editorPayments(null);$('#editor').hidden=true;resetShare();form.reset();editing=null;sourceId=null;$('#editor-title').textContent='New repair record';$('#links').hidden=true;$('#tracking-link').value='';}
+function clear(){form.querySelector('[data-edit-parts]')?.remove();editorPayments(null);$('#editor').hidden=true;resetShare();form.reset();editing=null;sourceId=null;$('#editor-title').textContent='New repair record';$('#links').hidden=true;$('#tracking-link').value='';}
 function lock(){balances.clear();payDialog.close();payDialog.replaceChildren();finance.replaceChildren();dashboardVersion++;FC_SESSION.clear();accessToken='';rows=[];$('#ticket-search').value='';$('#search-count').textContent='';$('#tickets').replaceChildren();$('#workspace').hidden=true;$('#login').hidden=false;clear();}
 async function api(path,method='GET',body,auth=true){
  const headers={apikey:cfg.publishableKey,'Content-Type':'application/json'};
@@ -1748,7 +1748,15 @@ $('#login-form').addEventListener('submit',e=>{e.preventDefault();busy(e.submitt
  });});
 $('#logout').addEventListener('click',()=>{const token=accessToken;lock();note('Signed out of this page.');if(token)fetch(cfg.projectUrl+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+token}}).catch(()=>{});});
 let editStamp
-function edit(r){clear();editStamp=r.updated_at;editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;editDiscount.set(r.private_data?.discount);$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
+function edit(r){clear();editStamp=r.updated_at;editorPayments(r);form.elements.customer_price.value=r.private_data?.price_cents==null?'':r.private_data.price_cents/100;editDiscount.set(r.private_data?.discount);$('#editor').hidden=false;editing=r.id;sourceId=r.source_id;['ticket_number','device','status','estimated_completion','public_message'].forEach(k=>form.elements[k].value=r[k]||'');const parts=FC_FORMAT.device(r.device);form.elements.device.value=parts.device;form.elements.repair_type.value=parts.repair;
+if(canAssign(r)){
+ const box=document.createElement('div')
+ box.dataset.editParts='true'
+ box.style.gridColumn='1 / -1'
+ form.elements.repair_type.closest('label').after(box)
+ ticketParts(box,r,true)
+}
+['customer_name','customer_phone','customer_email'].forEach(k=>form.elements[k].value=r.private_data?.[k]||'');$('#editor-title').textContent='Edit '+r.ticket_number;form.scrollIntoView({behavior:'smooth'});}
 let balances=new Map()
 function balanceText(r){
  const x=balances.get(r.id)
@@ -1769,13 +1777,16 @@ async function refresh(){
  renderTickets();cloudView();dashboard();if(finder.value)findPeople();
 }
 $('#ticket-search').addEventListener('input',renderTickets);
-function ticketParts(card,r){
+function canAssign(r){return !r.private_data?.order_sku||!['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status)}
+function ticketParts(card,r,inline=false){
+ card.dataset.partsTicket=r.id
  const add=(parent,tag,text)=>{
   const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
  }
  const button=(parent,label,fn)=>{const b=add(parent,'button',label);b.type='button';b.onclick=fn}
  const panel=add(card,'details','')
- add(panel,'summary','Assigned Parts')
+ add(panel,'summary',inline?'Assign / manage parts':'Assigned Parts')
+ if(inline) add(panel,'small','Stock changes take effect immediately. Save the form separately to update the repair type and price.')
  const body=add(panel,'div','')
  let busy=false
  async function update(op='list',part={}){
@@ -1790,7 +1801,20 @@ function ticketParts(card,r){
   try{
    const lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op,s:part.sku??null,h:op==='hold'?crypto.randomUUID():part.hold??null,rev:part.revision??null,approved:op==='hold'})
    if(op!=='list'){
-    card.querySelector('[data-part-state]').textContent=partLabel(r,lines.map(l=>l.state))
+    for(const target of document.querySelectorAll('[data-parts-ticket]')){
+     if(target.dataset.partsTicket!==String(r.id))continue
+     const badge=target.querySelector('[data-part-state]')
+     if(badge)badge.textContent=partLabel(r,lines.map(l=>l.state))
+     if(target!==card)target.reloadTicketParts?.()
+    }
+    if(inline&&card.isConnected&&op==='hold'&&lines.some(l=>l.sku===part.sku&&l.state==='held')){
+     const type=form.elements.repair_type,price=form.elements.customer_price
+     if(!type.value.trim()||/^diagnostic$/i.test(type.value.trim()))type.value=part.part
+     if(price.value===''&&part.repair_cents>0){
+      price.value=(part.repair_cents/100).toFixed(2)
+      price.dispatchEvent(new Event('input',{bubbles:true}))
+     }
+    }
     const summary=balances.get(r.id)
     if(summary)summary.part_states=lines.map(l=>l.state)
     document.dispatchEvent(new Event('fc-stock-changed'))
@@ -1808,12 +1832,26 @@ function ticketParts(card,r){
    const choices=items.filter(i=>i.offer==='Stock'&&i.on_hand>i.reserved&&!lines.some(l=>l.sku===i.sku&&l.state!=='released'))
    if(!choices.length){add(body,'p','No other parts available to reserve.');return}
    const extra=add(body,'details','')
-   add(extra,'summary','Reserve another part')
+   add(extra,'summary',lines.some(l=>l.state==='held'||l.state==='used')?'Reserve another part':'Reserve a part')
+   extra.open=inline
+   const search=add(extra,'input','')
+   search.type='search'
+   search.placeholder='Search model, part or SKU'
+   search.setAttribute('aria-label',search.placeholder)
+   search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();select.focus()}}
    const select=add(extra,'select','')
    select.setAttribute('aria-label','Available part')
    select.style.maxWidth='100%'
-   select.add(new Option('Choose the exact part',''))
-   choices.forEach(i=>select.add(new Option([i.model,i.part,i.quality,i.sku].join(' · '),i.sku)))
+   search.oninput=()=>{
+    select.replaceChildren(new Option('Choose the exact part',''))
+    const terms=search.value.toLowerCase().trim().split(/\s+/)
+    for(const i of choices){
+     const label=[i.brand,i.model,i.part,i.quality,i.sku,i.repair_cents>0?'$'+(i.repair_cents/100).toFixed(2):'',(i.on_hand-i.reserved)+' available'].filter(Boolean).join(' · ')
+     if(terms.every(t=>label.toLowerCase().includes(t)))select.add(new Option(label,i.sku))
+    }
+    if(select.options.length===1)select.options[0].text='No matching stock'
+   }
+   search.oninput()
    button(extra,'Confirm approval & reserve',()=>{
     const item=choices.find(i=>i.sku===select.value)
     if(item)update('hold',item)
@@ -1824,7 +1862,9 @@ function ticketParts(card,r){
    add(body,'p','Stock status unconfirmed. Reload the assignment before retrying.')
   }finally{busy=false;button(body,'Reload parts',()=>update())}
  }
- panel.ontoggle=()=>{if(panel.open)update()}
+ card.reloadTicketParts=()=>{if(panel.open)update()}
+ panel.ontoggle=card.reloadTicketParts
+ panel.open=inline
 }
 async function showTracking(r,replace=false){
  if(replace&&!confirm('Generate a new link for '+r.ticket_number+'? The previous link will stop working.'))return
@@ -1887,7 +1927,7 @@ function renderTickets(){
  paymentLine(card,'strong',balanceText(r)).style.display='block'
  const pay=paymentLine(card,'button','Payments')
  pay.onclick=()=>busy(pay,()=>checkout(r.id))
- if(!r.private_data?.order_sku||!['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status))ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
+ if(canAssign(r))ticketParts(card,r);$('#tickets').insertBefore(card,hidden||!hiddenCount?null:hiddenToggle);
  });
 }
 form.addEventListener('submit',e=>{e.preventDefault();busy(e.submitter,async()=>{
