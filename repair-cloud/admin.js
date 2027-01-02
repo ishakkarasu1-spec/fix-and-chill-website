@@ -1883,7 +1883,8 @@ function ticketParts(card,r,inline=false){
  const body=add(panel,'div','')
  let busy=false,baseline=[],items=[],changes=[],prices={...r.private_data?.part_prices}
  const price=form.elements.customer_price,type=form.elements.repair_type
- let suggested=type.value,initialType=type.value
+ let suggested=type.value,initialType=type.value,reviewed=false,correction=''
+ const fallback=r.private_data?.intake_kind==='Diagnostic Required'?'Diagnostic':''
  if(inline){
   add(panel,'small','Add or remove parts, then Save repair record to confirm stock and price.')
   card.draft=()=>({changes,baseline,prices,busy})
@@ -1917,7 +1918,7 @@ function ticketParts(card,r,inline=false){
     const oldParts=baseline.filter(l=>['held','used'].includes(l.state)).map(l=>items.find(i=>i.sku===l.sku)?.part)
     const keep=initialType.split(' + ').filter(t=>t&&!/^diagnostic$/i.test(t)&&!oldParts.includes(t))
     const current=active.map(l=>items.find(i=>i.sku===l.sku)?.part).filter(Boolean)
-    suggested=changes.length?[...new Set([...keep,...current])].join(' + ').slice(0,120)||'Diagnostic':initialType
+    suggested=changes.length?[...new Set([...keep,...current])].join(' + ').slice(0,120)||fallback:initialType
     type.value=suggested
    }
    for(const line of active){
@@ -1945,15 +1946,18 @@ function ticketParts(card,r,inline=false){
     })
     return
    }
-   if(!active.length&&history.length&&!changes.length&&!r.private_data?.checkout_extras?.length&&!balances.get(r.id)?.paid){
-    add(body,'p','No active parts. Check the saved service and price.')
-    button(body,'Reset to Diagnostic · clear price',()=>{
-     if(!confirm('Clear the repair type, quote and discount in this form and return to Diagnostic? Save to confirm.'))return
-     type.value=suggested=initialType='Diagnostic'
-     price.value=''
-     editDiscount.set(null)
-    })
+   if(!reviewed&&card.isConnected&&r.status==='Appointment Pending'&&type.value===initialType&&history.length&&!changes.length){
+    reviewed=true
+    const stale=history.filter(l=>l.state==='released').map(l=>items.find(i=>i.sku===l.sku)).find(i=>i&&i.part===initialType)
+    if(stale&&!active.length){
+     type.value=suggested=initialType=fallback
+     const d=r.private_data,summary=balances.get(r.id)
+     const clearPrice=summary&&summary.paid===0&&!summary.credited&&!d.discount&&!d.checkout_extras?.length&&stale.repair_cents>0&&d.price_cents===stale.repair_cents&&Math.round(price.valueAsNumber*100)===d.price_cents
+     if(clearPrice){price.value='';editDiscount.set(null)}
+     correction='Previous part released. Review the updated service and '+(clearPrice?'cleared price':'price')+', then save the repair record.'
+    }
    }
+   if(correction&&!changes.length)add(body,'p',correction)
    if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
    const extra=add(body,'details','')
    const hasParts=active.length>0
