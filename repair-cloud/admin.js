@@ -526,13 +526,39 @@ function receiptFile(main,filename){
  pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF'
  return new File([Uint8Array.from(pdf,c=>c.charCodeAt(0))],filename,{type:'application/pdf'})
 }
-function printReceipt(entry,tickets){
+function receiptBreakdown(r,ticket,lines,items){
+ const data=r?.private_data||{}
+ const extra=Array.isArray(data.checkout_extras)?data.checkout_extras:[]
+ const deal=data.discount
+ const subtotal=ticket?.total==null?null:deal&&deal.original-deal.cents===ticket.total?deal.original:ticket.total
+ const base=subtotal==null?null:subtotal-extra.reduce((a,x)=>a+x.cents,0)
+ const repairs=lines.filter(l=>['used','held','restock','scrap'].includes(l.state)).map(l=>{
+  const i=items.find(x=>x.sku===l.sku)
+  const status={held:'Assigned',used:'Installed',restock:'Returned',scrap:'Returned'}[l.state]
+  const name=i?[i.model,i.part,i.quality].filter(Boolean).join(' · '):'Part '+l.sku
+  return {name,status,cents:data.part_prices?.[l.sku]}
+ })
+ const exact=repairs.length>0&&repairs.every(x=>Number.isSafeInteger(x.cents)&&x.cents>0)&&repairs.reduce((a,x)=>a+x.cents,0)===base
+ return {extra,repairs,exact,base,subtotal}
+}
+async function printReceipt(entry,tickets){
  const ticket=tickets.find(t=>t.number===entry.ticket)
  const r=rows.find(t=>t.ticket_number===entry.ticket)
  const win=window.open('','_blank')
  if(!win){alert('Allow pop-ups to print a receipt.');return}
  win.opener=null
  const doc=win.document
+ let lines=[],items=[],missing=false
+ if(r){
+  doc.body.textContent='Loading receipt…'
+  try{
+   lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op:'list',s:null,h:null,rev:null,approved:false})
+   if(lines.length)items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
+  }catch{missing=true}
+  if(win.closed||win.document!==doc)return
+  doc.body.replaceChildren()
+ }
+ const breakdown=receiptBreakdown(r,ticket,lines,items)
  doc.title='Fix & Chill '+entry.ticket+' receipt'
  const add=(parent,tag,label)=>{const el=doc.createElement(tag);el.textContent=label;parent.append(el);return el}
  add(doc.head,'style',`
@@ -541,7 +567,7 @@ function printReceipt(entry,tickets){
  header,section{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
  h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:31px;color:#116a60}
  small{color:#496468}b{text-align:right;overflow-wrap:anywhere}hr{margin:21px 0;border:0;border-top:1px dashed #95aaa9}
- section{margin:7px 0}h2+section{background:#e9f6f2;color:#11554e;padding:10px;border-radius:8px}strong{letter-spacing:1px;font-size:12px}button{background:#135855;color:white;padding:13px;border:0;border-radius:7px;width:100%;margin-top:24px}
+ section{margin:7px 0;break-inside:avoid}section span{overflow-wrap:anywhere}h2+section{background:#e9f6f2;color:#11554e;padding:10px;border-radius:8px}strong{letter-spacing:1px;font-size:12px}button{background:#135855;color:white;padding:13px;border:0;border-radius:7px;width:100%;margin-top:24px}
  .actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1 1 110px}button{cursor:pointer}form{margin-top:18px}input{display:block;width:100%;padding:10px;margin:8px 0;font:inherit}button:hover{background:#0a403c}
  @media print{button,form,.actions{display:none}body{background:white;font-size:11pt}main{padding:0;margin:auto;break-inside:avoid}}
  @media(max-width:450px){main{margin:0;padding:14px}header{display:block}body{font-size:14px}section span{min-width:35%}.actions button{margin-top:8px;min-height:48px}input{font-size:16px}}`)
@@ -556,7 +582,20 @@ function printReceipt(entry,tickets){
  line('Repair ticket',entry.ticket)
  line('Transaction date',new Date(entry.date).toLocaleString('en-US',{timeZone:'America/New_York',timeZoneName:'short'}))
  if(r?.private_data?.customer_name)line('Customer',r.private_data.customer_name)
- if(r)line('Service',r.device.replace('\\nRepair: ',' · '))
+ if(r){
+  const device=FC_FORMAT.device(r.device)
+  line('Device',device.device)
+  line('Repair status',statusLabel(r.status))
+  sep();add(main,'strong','REPAIRS & PARTS')
+  if(device.repair)line('Service',device.repair)
+  if(missing)add(main,'small','Part details unavailable. Reopen this receipt to retry.')
+  for(const item of breakdown.repairs)line(item.name,item.status+(breakdown.exact?' · '+money(item.cents):''))
+  if(!breakdown.exact&&breakdown.base!=null&&breakdown.base>=0)line('Repair subtotal',money(breakdown.base))
+  if(breakdown.extra.length){
+   sep();add(main,'strong','ADDITIONAL ITEMS & SERVICES')
+   for(const item of breakdown.extra)line(item.name,money(item.cents))
+  }
+ }
  sep()
  add(main,'strong',entry.amount<0?'AMOUNT REFUNDED':'AMOUNT RECEIVED')
  add(main,'h2',money(Math.abs(entry.amount))+' USD')
@@ -565,12 +604,12 @@ function printReceipt(entry,tickets){
  sep();add(main,'strong','CURRENT ACCOUNT SUMMARY')
  const deal=r?.private_data?.discount
  if(deal&&deal.original-deal.cents===ticket.total){
- line('Original price',money(deal.original))
+ line('Subtotal before discount',money(deal.original))
  line('Discount'+(deal.kind==='percent'?' ('+deal.value/100+'%)':''),'−'+money(deal.cents))
  if(deal.reason)line('Reason',deal.reason)
  }
- for(const item of r?.private_data?.checkout_extras||[])line('Included · '+item.name,money(item.cents))
- line('Repair total',money(ticket.total))
+
+ line('Total including extras',money(ticket.total))
  if(ticket.credited)line('Credit',money(ticket.credited))
  line('Net paid',money(ticket.paid))
  if(!['Cancelled','Refunded'].includes(ticket.status))line('Balance due',money(Math.max(0,ticket.total-ticket.paid-(ticket.credited||0))))
