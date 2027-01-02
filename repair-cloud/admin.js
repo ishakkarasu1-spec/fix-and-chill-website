@@ -1885,7 +1885,7 @@ function ticketParts(card,r,inline=false){
  async function update(op='list',part={}){
   if(busy)return
   if(op!=='list'){
-   const label={hold:'Customer approved this repair. Reserve one',release:'Release one unused',use:'Mark installed and deduct one'}[op]
+   const label={hold:'Customer approved this repair. Reserve one',release:'Remove this unused part and make it available again. Keep the reservation history for',use:'Mark installed and deduct one'}[op]
    if(!confirm(label+' '+part.sku+' for '+r.ticket_number+'?'))return
   }
   busy=true
@@ -1917,10 +1917,14 @@ function ticketParts(card,r,inline=false){
    body.replaceChildren()
    for(const line of lines){
     const item=items.find(i=>i.sku===line.sku)
-    const row=add(body,'p',[item?.model,item?.part,item?.quality,line.sku,line.state].filter(Boolean).join(' · ')+' ')
+    const row=add(body,'div',[item?.model,item?.part,item?.quality,line.sku,line.state].filter(Boolean).join(' · ')+' ')
     if(line.state==='held'){
-     button(row,'Release',()=>update('release',line))
-     button(row,'Mark installed',()=>update('use',line))
+     row.style.marginBlock='14px'
+     button(row,'Remove Part',()=>update('release',line))
+     const advanced=add(row,'details','')
+     add(advanced,'summary','Advanced options')
+     add(advanced,'p','Repair Done automatically deducts reserved parts. Use this only if you installed this part before finishing the repair.')
+     button(advanced,'Mark installed',()=>update('use',line))
     }
    }
    if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
