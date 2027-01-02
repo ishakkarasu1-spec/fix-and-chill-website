@@ -48,11 +48,12 @@ function render(r){
  const info=[]
  if(!closed&&!done&&r.status!=='Ready for Pickup'){
  if(confirmed)info.push('Appointment · '+when)
+ else if(r.status==='Repair Request Received')info.push('Appointment not confirmed yet.'+(r.estimated_completion==='Diagnostic Required'?' Diagnostic Required. We’ll check the issue before recommending a repair.':''))
  else if(r.status==='Appointment Pending')info.push('Your previous appointment was removed. We’ll confirm a new time with you.')
  else if(r.status==='Item Received')info.push('Your part has arrived. We’ll contact you to confirm your appointment.')
  else if(order&&current!=='In Repair'&&current!=='On My Way'&&current!=='Arrived'&&current!=='Device Received')info.push('Appointment pending. We’ll contact you once your part arrives.')
  else if(r.status==='Booked')info.push('Appointment pending. Your technician will confirm the time.')
- if(r.estimated_completion)info.push('Estimated completion · '+r.estimated_completion)
+ if(r.estimated_completion&&r.estimated_completion!=='Diagnostic Required')info.push('Estimated completion · '+r.estimated_completion)
  }
  el('estimate').hidden=!info.length
  el('estimate').textContent=info.join('\n')

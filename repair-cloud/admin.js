@@ -155,7 +155,7 @@ new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,att
 window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
 const calendar=$('#visits'),manual=$('#manual'),mf=manual.elements
-const schedule=p=>['move','pause'].includes(p.action)?api('/rest/v1/rpc/fc_change_visit','POST',{p}):api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
+const schedule=p=>p.intake?api('/rest/v1/rpc/fc_schedule_intake','POST',{p}):['move','pause'].includes(p.action)?api('/rest/v1/rpc/fc_change_visit','POST',{p}):api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
 mf.job.onchange=()=>{mf.minutes.value=[35,60,75,50,80,''][mf.job.selectedIndex]}
 const eastern=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x))
 const yyyy=d=>d.toISOString().slice(0,10)
@@ -208,16 +208,16 @@ function halfHours(){
  box.replaceChildren()
  if(!off.first.value)return
  const fmt=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
- const close=new Date(off.first.value+'T12:00Z').getUTCDay()===0?900:1020
- for(let m=570;m<close;m+=30){
+ const close=1080
+ for(let m=570;m<close;m+=15){
   const b=document.createElement('button')
-  b.type='button';b.className='secondary';b.textContent=fmt(m)+' – '+fmt(m+30)
-  const clash=overlap(allVisits,off.first.value+'T'+fmt(m),off.first.value+'T'+fmt(m+30))
+  b.type='button';b.className='secondary';b.textContent=fmt(m)+' – '+fmt(m+15)
+  const clash=overlap(allVisits,off.first.value+'T'+fmt(m),off.first.value+'T'+fmt(m+15))
   if(clash){b.textContent+=' · Booked';b.title=warning(clash);b.style.background='#ffe3d9'}
   b.onclick=()=>{
    if(clash){alert(warning(clash));return}
    off.last.value=off.first.value;off.full.checked=false;$('#partial').hidden=false
-   off.begin.value=fmt(m);off.until.value=fmt(m+30)
+   off.begin.value=fmt(m);off.until.value=fmt(m+15)
    $('#off-form').requestSubmit($('#off-form button:not([type=button])'))
   }
   box.append(b)
@@ -329,9 +329,15 @@ function visitButtons(root,ref,name){
  await schedule({...ref,action:'pause'})
  }else{
  const dlg=document.createElement('dialog')
- dlg.innerHTML='<form method="dialog"><h2>Choose appointment</h2><p></p><label>Date · Eastern time<input name="day" type="date" required></label><label>Time · Eastern time<input name="start" type="time" required></label><button value="review">Review time</button><button value="back" formnovalidate>Back</button></form>'
+ dlg.innerHTML='<form method="dialog"><h2>Choose appointment</h2><p></p><label>Date · Eastern time<input name="day" type="date" required></label><label>Time · Eastern time<input name="start" type="time" min="09:30" step="900" required></label><button value="review">Review time</button><button value="back" formnovalidate>Back</button></form>'
  dlg.querySelector('p').textContent=name+(ref.expected?' · Current visit '+localET(ref.expected).replace('T',' ')+' ET. Kept until you confirm.':'')
  const f=dlg.querySelector('form').elements
+ if(ref.intake){
+ const label=document.createElement('label');label.innerHTML='Service address<input required maxlength="250" name="address">'
+ f.day.parentElement.before(label);f.address.value=ref.address
+ const duration=document.createElement('label');duration.innerHTML='Visit minutes<input name="duration" type="number" min="1" max="480" required>'
+ label.after(duration)
+ }
  f.day.min=eastern(Date.now());f.day.value=ref.expected?eastern(ref.expected):f.day.min
  document.body.append(dlg)
  await new Promise(resolve=>{dlg.onclose=resolve;dlg.showModal()})
@@ -339,6 +345,7 @@ function visitButtons(root,ref,name){
  if(dlg.returnValue!=='review')return
  const date=fromET(f.day.value+'T'+f.start.value)
  if(!(date>Date.now())||date.getTime()===Date.parse(ref.expected)){alert('Choose a different future time.');return}
+ if(ref.intake){ref.address=f.address.value.trim();ref.minutes=Number(f.duration.value)}
  await plan({...ref,action:'move',appointment:date.toISOString()})
  selected=f.day.value;month=selected.slice(0,7)
  }
@@ -350,12 +357,20 @@ function visitButtons(root,ref,name){
  }
 }
 function ticketVisit(root,r){
+ if(r.status==='Appointment Pending'&&r.private_data?.intake_kind&&!r.private_data.paused_visit){
+ visitButtons(root,{ticket:r.id,intake:true,stamp:r.updated_at,address:r.private_data.service_address||''},r.ticket_number)
+ return
+ }
  const expected=balances.get(r.id)?.visit_at
  if((expected&&['Booked','On My Way'].includes(r.status))||r.private_data?.paused_visit&&r.status==='Appointment Pending')
  visitButtons(root,{ticket:r.id,expected:expected||null},r.ticket_number)
 }
 async function plan(p){
  const r=await schedule({...p,stage:'plan'})
+ if(localET(r.slot).slice(11)>'18:00'){
+ if(!confirm('Approve this after-hours appointment at '+localET(r.slot).replace('T',' ')+' ET?'))throw Error('Cancelled')
+ p.owner_evening='yes'
+ }
  const [trip]=await routeCheck(r.address,[r.slot],r.minutes)||[]
  const verified=trip&&trip.prev===r.prev&&trip.next===r.next
  const dialog=document.createElement('dialog')
@@ -394,7 +409,7 @@ async function plan(p){
  const address=f.address.value,minutes=Number(f.minutes.value),inbound=Number(f.inbound.value),outbound=Number(f.outbound.value)
  const x=await schedule({...p,address,minutes,inbound,outbound,prev:r.prev,next:r.next,stage:'save'})
  if(x.closed){alert('This time is blocked. Select another time.');throw Error('Time off')}
- if(x.refer){alert('Repairs start at 9:30 AM or later and must finish by 5 PM (Sunday 3 PM), Eastern time.');throw Error('Outside hours')}
+ if(x.refer){alert('Choose a quarter-hour start from 9:30 AM to 6 PM ET. Later visits require owner approval.');throw Error('Outside hours')}
  if(x.blocked){
  alert('Time conflict. Earliest arrival: '+new Date(x.earliest).toLocaleString()+(x.latest?' · Latest start before next visit: '+new Date(x.latest).toLocaleString():'')+'. Check a different time.')
  throw Error('Conflict')
@@ -612,6 +627,40 @@ function historyBox(root,data,tickets){
  if(!data.length)list.textContent='No payments recorded.'
  return details
 }
+let reportDate=''
+function dailyActivity(root){
+ const panel=paymentLine(root,'section','')
+ paymentLine(panel,'h3','Daily activity · Eastern time')
+ const label=paymentLine(panel,'label','Report date')
+ const input=paymentLine(label,'input','');input.type='date';input.value=reportDate||eastern(Date.now())
+ const today=paymentLine(panel,'button','Today');today.type='button';today.className='secondary'
+ const out=paymentLine(panel,'div','')
+ let version=0
+ async function update(){
+ const id=++version
+ out.textContent='Loading daily activity…'
+ try{
+ const data=await api('/rest/v1/rpc/fc_daily_activity','POST',{report_day:input.value})
+ if(id!==version||!panel.isConnected)return
+ out.replaceChildren()
+ const sum=(k,list=data.payments)=>list.reduce((n,m)=>n+Number(m[k]),0)
+ const gross=sum('gross'),refunds=sum('refunds')
+ const grid=paymentLine(out,'div','')
+ grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px'
+ for(const [title,val] of [['Gross payments',money(gross)],['Refunds',money(refunds)],['Net payments',money(gross-refunds)],['Parts used',sum('units',data.parts)]]){
+ const tile=paymentLine(grid,'div',title)
+ tile.style.cssText='background:#edf6f4;padding:14px;border-radius:12px'
+ paymentLine(tile,'strong',val).style.cssText='display:block;font-size:1.3rem'
+ }
+ paymentLine(out,'p',sum('payments')+' payments including deposits · '+sum('returns')+' refunds · '+sum('restocked')+' restocked · '+sum('scrapped')+' scrapped')
+ for(const m of data.payments)paymentLine(out,'p',m.method+' · Received '+money(m.gross)+' · Refunded '+money(m.refunds))
+ for(const r of data.parts)paymentLine(out,'p',[r.units+' × '+r.model,r.part,r.quality,r.sku].join(' · '))
+ }catch{if(id===version)out.textContent='Daily report unavailable. Select a date to retry.'}
+ }
+ today.onclick=()=>{reportDate='';input.value=eastern(Date.now());update()}
+ input.onchange=()=>{if(input.value){reportDate=input.value;update()}}
+ update()
+}
 async function showFinance(v){
  try{
  const d=await readAgain(()=>payments({}))
@@ -633,6 +682,7 @@ async function showFinance(v){
  paymentLine(finance,'p','Today’s receipts less refunds · Eastern time. Other totals count tickets across all dates.')
  if(unknown.length)paymentLine(finance,'p',unknown.length+' tickets excluded from balance: missing price or previous payment history.')
  historyBox(finance,d.history,d.tickets).open=!!expanded
+ dailyActivity(finance)
  }catch{if(v===dashboardVersion)finance.textContent='Payments unavailable. Refresh to retry.'}
 }
 const finished=s=>['Repair Finished','Repair Completed','Delivered'].includes(s)
@@ -820,7 +870,69 @@ async function checkout(ticket){
  if(!payDialog.open)payDialog.showModal()
  payDialog.scrollTop=0
 }
+function intake(row,kind){
+ if(!row&&continuing){alert('Finish or cancel the existing appointment edit first.');return}
+ if(!row&&Number(fields.deposit.value)>0){alert('Save without a deposit first. Record the payment on the saved ticket.');return}
+ const part=row?null:catalog.find(i=>i.sku===fields.sku.value)
+ const quote=!row&&fields.quote.value!==''?newDiscount.read():null
+ if(quote&&!fields.quote.reportValidity())return
+ const d=row?.private_data||{},dlg=document.createElement('dialog')
+ dlg.innerHTML='<form><h2>Save for later</h2><p>Pending Schedule · No date or time required</p><label>Repair type (optional)<input list="repair-types" name="repair" maxlength="120" placeholder="Diagnostic, Battery, Screen…"></label><label>Customer name *<input name="customer" required maxlength="160" pattern=".*\\S.*"></label><label>Phone (optional)<input type="tel" name="phone" maxlength="40"></label><label>Device (optional)<input name="device" maxlength="160"></label><label>Service address (optional)<input name="address" maxlength="250"></label><label>Private notes (optional)<textarea name="notes" maxlength="1500"></textarea></label><p>No time or part will be reserved.</p><p role="alert"></p><button>Save for Later</button> <button type="button" class="secondary">Close</button></form>'
+ const q=dlg.querySelector('form'),f=q.elements
+ f.repair.value=kind==='Diagnostic Required'?'Diagnostic':row?FC_FORMAT.device(row.device).repair:part?.part||'';f.customer.value=row?d.customer_name:fields.customer.value
+ f.phone.value=row?d.customer_phone||'':fields.phone.value
+ f.device.value=row&&row.device!=='Device pending'?FC_FORMAT.device(row.device).device:part?.model||''
+ f.address.value=row?d.service_address||'':fields.address.value
+ f.notes.value=d.intake_notes||''
+ const detail=paymentLine(q,'p',[part?.sku||d.requested_sku,part?.quality,quote?money(quote.total):''].filter(Boolean).join(' · '))
+ q.querySelector('button').before(detail)
+ q.querySelector('[type=button]').onclick=()=>dlg.close()
+ const number=row?.ticket_number||'FC-'+crypto.randomUUID().slice(0,8).toUpperCase()
+ q.onsubmit=async e=>{
+ e.preventDefault()
+ const btn=q.querySelector('button');btn.disabled=true
+ try{
+ const body={ticket_number:number,status:'Appointment Pending',device:FC_FORMAT.combined(f.device.value.trim()||'Device pending',f.repair.value.trim()),private_data:{...d,customer_name:f.customer.value.trim(),customer_phone:f.phone.value.trim(),customer_email:row?d.customer_email||'':fields.customerEmail.value.trim(),service_address:f.address.value.trim(),intake_kind:/^diagnostic$/i.test(f.repair.value.trim())?'Diagnostic Required':'Pending Schedule',...(part?{requested_sku:part.sku,requested_quality:part.quality}:{}),...(quote?{price_cents:quote.total,...(quote.discount?{discount:quote.discount}:{})}:{}),intake_notes:f.notes.value.trim()}}
+ const result=await api('/rest/v1/fc_repair_tickets'+(row?'?id=eq.'+row.id+'&updated_at=eq.'+encodeURIComponent(row.updated_at):''),row?'PATCH':'POST',body)
+ if(!result.length)throw Error('Refresh and check this ticket.')
+ dlg.close();if(!row){booking.reset();resetApproval()}
+ location.hash='dashboard';await refresh();await dashboard();note(number+' saved for later.')
+ }catch(err){q.querySelector('[role=alert]').textContent=err.message+' Check '+number+' before retrying.';btn.disabled=false}
+ }
+ document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();f.customer.focus()
+}
+const followups=document.createElement('section')
+$('#overview .summary').after(followups)
+const modes=document.createElement('div')
+modes.style.cssText='grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap'
+$('#pick-day').before(modes)
+for(const kind of ['Book Appointment','Pending Schedule']){
+ const b=paymentLine(modes,'button',kind)
+ b.type='button'
+ if(kind!=='Book Appointment')b.className='secondary'
+ b.onclick=()=>kind==='Book Appointment'?jobDate.focus():intake(null,kind)
+}
+function showIntakes(){
+ followups.replaceChildren()
+ paymentLine(followups,'h3','Daily follow-up · No appointment yet')
+ const active=rows.filter(r=>r.status==='Appointment Pending'&&r.private_data?.intake_kind&&!isHidden(r))
+ paymentLine(followups,'p',active.length+' pending · '+active.filter(r=>r.private_data.chat_kind).length+' from chat · '+active.filter(r=>r.private_data.chat_kind==='Part request').length+' part requests')
+ for(const kind of ['Pending Schedule','Diagnostic Required']){
+ const list=rows.filter(r=>r.status==='Appointment Pending'&&r.private_data?.intake_kind===kind&&!isHidden(r))
+ const box=paymentLine(followups,'details','');box.open=!!list.length
+ paymentLine(box,'summary',kind+' · '+list.length)
+ for(const r of list){
+ const d=r.private_data,line=paymentLine(box,'article','')
+ paymentLine(line,'strong',[d.customer_name,r.ticket_number,r.device.replace('\nRepair: ',' · '),d.customer_phone,d.service_address].filter(Boolean).join(' · '))
+ paymentLine(line,'p',[d.requested_sku&&'Requested · '+d.requested_sku,d.requested_quality,d.price_cents!=null?money(d.price_cents):'',d.intake_notes].filter(Boolean).join(' · '))
+ paymentLine(line,'button','Edit details').onclick=()=>intake(r,kind)
+ paymentLine(line,'button','Edit repair').onclick=()=>edit(r)
+ ticketVisit(line,r)
+ }
+ }
+}
 async function dashboard(){
+ showIntakes()
  const v=++dashboardVersion
  const box=$('#overview'),list=$('#today-list')
  box.hidden=location.hash!=='#dashboard'||$('#workspace').hidden
@@ -953,7 +1065,7 @@ let optionsVersion=0,searchDelay
 function ensureDay(){
  const today=eastern(Date.now())
  jobDate.min=today
- if(!jobDate.value)jobDate.value=localET(Date.now()).slice(11)>='17:00'||(new Date(today+'T12:00Z').getUTCDay()===0&&localET(Date.now()).slice(11)>='15:00')?shift(today,1):today
+ if(!jobDate.value)jobDate.value=localET(Date.now()).slice(11)>='18:00'?shift(today,1):today
 }
 const timeOptions=$('#time-options')
 timeOptions.onchange=()=>{
@@ -965,7 +1077,7 @@ function forgetTimes(){
  timeOptions.hidden=false;timeOptions.parentElement.hidden=false;timeOptions.disabled=true
  timeOptions.replaceChildren(new Option(!fields.sku.value?'Select a part first':!fields.address.value.trim()?'Enter a town first':!jobDate.value?'Choose a date first':'Checking availability…',''))
  clearTimeout(searchDelay);optionsVersion++;suggestions.replaceChildren()
- fields.slot.value='';timePick.value='';timePick.parentElement.hidden=true;timePick.required=false
+ fields.slot.value='';timePick.min='09:30';timePick.value='';timePick.parentElement.hidden=true;timePick.required=false
  slotStatus.textContent='Select a part, enter a town and choose a date.'
 }
 let continuing=null
@@ -1023,13 +1135,17 @@ async function checkSlots(){
  if(d.manual){
  timeOptions.parentElement.hidden=true
  timePick.parentElement.hidden=false;timePick.required=true
- timePick.max=new Date(day+'T12:00Z').getUTCDay()===0?'14:59':'16:59'
+ timePick.max='23:45'
  slotStatus.textContent=d.unknownTown?'Town not recognized. Include city and state or enter a time for manual route review.':'Enter a time. Confirm the repair duration and travel in Review.'
  return
  }
  const slots=d.times.filter(t=>eastern(t)===day)
  timeOptions.options[0].text=slots.length?'Select a time':'No openings'
  timeOptions.disabled=!slots.length
+ const late=document.createElement('button')
+ late.type='button';late.className='secondary';late.textContent='After 6 PM · Owner approval'
+ late.onclick=()=>{forgetTimes();timeOptions.parentElement.hidden=true;timePick.parentElement.hidden=false;timePick.min='18:15';timePick.max='23:45';timePick.required=true;slotStatus.textContent='Choose an evening time. Travel and conflicts are checked during review.';timePick.focus()}
+ suggestions.append(late)
  if(!slots.length){slotStatus.textContent='No openings on this date. Select a different day.';return}
  slotStatus.textContent=d.minutes+' min repair · Eastern time · Calendar and town travel checked. Google Maps checks the selected visit at review.'
  for(const t of slots){

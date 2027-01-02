@@ -13,7 +13,14 @@ async function run(op,p={}){
  try{
  if(!session){session=await api('start');sessionStorage.setItem(key,JSON.stringify(session))}
  const d=await api(op,p)
- if(d.refer){$('error').textContent='This time requires technician review. We start at 9:30 AM and finish by 5 PM (Sunday 3 PM) ET. Tap Talk to a technician or call 302-727-3842. No booking was made.';return}
+ if(op==='intake'&&d.ticket){
+ $('requestPanel').hidden=true
+ $('savedRequest').textContent='Repair Request Received · '+d.ticket+' · Appointment not confirmed yet. '
+ if(/^[0-9a-f]{64}$/i.test(d.tracking)){
+ const a=document.createElement('a');a.href='/t/#'+d.tracking;a.textContent='Open and save your private tracking link';a.target='_blank';a.rel='noopener';$('savedRequest').append(a)
+ }
+ }
+ if(d.refer){$('error').textContent='This time requires technician review. Daily starts are 9:30 AM–6 PM ET. Tap Talk to a technician or call 302-727-3842. No booking was made.';return}
  if(op==='send'&&talk.elements.message.value===p.text)talk.reset()
  if(op!=='read')$('error').textContent=d.warning?'Saved. Phone alert unconfirmed. Please call if urgent.':''
  $('mode').textContent={AI:'AI assistant',Waiting:'Waiting for a technician',Technician:'Technician chat'}[d.mode]
@@ -50,6 +57,11 @@ $('find').onclick=async()=>{
  }catch{out.textContent='Unable to check travel. Please call.'}
 }
 book.onsubmit=e=>{e.preventDefault();const f=book.elements,r=choices[f.choice.value];run('book',{sku:r.sku,cents:r.cents,agreed:true,address:f.address.value,phone:f.phone.value,customer:f.customer.value,slot:new Date(f.slot.value).toISOString()})}
+$('requestForm').onsubmit=e=>{
+ e.preventDefault()
+ if(busy){$('error').textContent='Checking chat. Please try again in a moment.';return}
+ run('intake',{...Object.fromEntries(new FormData(e.target)),agreed:true})
+}
 $('human').onclick=()=>run('human')
 $('reset').onclick=()=>{if(!session||confirm('Lose access to this chat and appointment updates?')){sessionStorage.removeItem(key);location.reload()}}
 run('read');setInterval(()=>{if(!document.hidden)run('read')},7000)
