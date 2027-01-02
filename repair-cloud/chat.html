@@ -1,7 +1,8 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repair chat | Fix & Chill</title>
 <style>body{margin:0;background:#edf4f5;color:#123545;font:16px/1.5 system-ui}main{max-width:620px;margin:auto;padding:20px}section{background:white;padding:20px;border-radius:18px}a{color:#13645e}button,input,select{font:inherit;border:1px solid #adc3c2;padding:11px;border-radius:10px;max-width:100%;box-sizing:border-box;margin:5px 0}input:not([type=checkbox]),select{width:100%}button{background:#12685f;color:white;cursor:pointer}button:disabled{opacity:.6}#log{max-height:43vh;overflow:auto}#log p{border-radius:14px;padding:12px;background:#eef3f6;white-space:pre-wrap;overflow-wrap:anywhere}#log p[data-by=Customer]{background:#dbf3ea;margin-left:12%}small{display:block}h1{margin:12px 0}#error{color:#94301f}</style>
-<main><a href="/">← Fix & Chill</a><h1>Repair chat</h1><p>Eastern time · Daily starts 9:30 AM–6 PM ET · Later visits require owner approval. For later service, talk to a technician.</p>
-<section><strong id="mode">AI assistant</strong><small>Chats are saved for technician review. AI messages go to OpenAI. Keep personal information out of chat. Use the form for contact details.</small>
+<main><a href="/">← Fix & Chill</a><h1>Repair chat</h1><p>Daily starts 9:30 AM–6 PM ET. Evening visits may be available with owner approval.</p>
+<p id="pause-note" role="status">AI chat is temporarily unavailable. <a href="/">Return to the website for live support</a> or <a href="/t/">check repair status</a>.</p>
+<section id="ai-entry" hidden><strong id="mode">AI assistant</strong><small>Chats are saved for technician review. AI messages go to OpenAI. Keep personal information out of chat. Use the form for contact details.</small>
 <div id="log" aria-live="polite"></div>
 <form id="talk"><input name="message" placeholder="Tell us your model and what happened" aria-label="Message" required maxlength="500"><button>Send</button> <button type="button" id="human">Talk to a technician</button></form>
 <p id="error" role="status"></p>
@@ -19,4 +20,24 @@
 <form id="book" hidden><h2>Request an appointment</h2><label>Repair<select name="choice"></select></label><label>Full name<input required name="customer" maxlength="120"></label><label>Phone (digits only)<input name="phone" required type="tel" pattern="[0-9]{7,15}"></label><label>Service address including town, state and ZIP<input required minlength="3" maxlength="250" name="address"></label><small>Checking availability may send the service address to Google Maps for travel estimates.</small><button id="find" type="button">Check calendar &amp; travel</button><div id="times"></div><label>Preferred time in your local time zone<input required type="datetime-local" step="900" name="slot"></label><label><input type="checkbox" required> I agree to the repair price. My request needs technician approval.</label><button>Request appointment</button></form>
 <div id="status" aria-live="polite"></div><small>Return to this tab for updates. Closing it may end access. No automatic text or email.</small></section>
 <p>Need help? <a href="tel:+13027273842">302-727-3842</a> · <a href="mailto:fixandchill1@gmail.com">Email a technician</a></p>
-<button id="reset">New chat</button></main><script src="config.js"></script><script src="chat.js?v=intake-54"></script></html>
+<button hidden id="reset">New chat</button></main><script src="config.js"></script><script>
+(()=>{
+ const entry=document.getElementById('ai-entry')
+ let busy=false
+ async function sync(){
+  if(busy||document.hidden)return
+  busy=true
+  try{
+   const r=await fetch('https://gdrwicmpzyyvztkjhuwv.supabase.co/functions/v1/repair-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"availability"}',cache:'no-store',signal:AbortSignal.timeout(6000)})
+   entry.hidden=!(r.ok&&(await r.json()).enabled===true)
+  }catch{entry.hidden=true}finally{busy=false}
+ }
+ const note=document.getElementById('pause-note'),reset=document.getElementById('reset')
+ let started=false
+ new MutationObserver(()=>{
+  note.hidden=!entry.hidden;reset.hidden=entry.hidden
+  if(!entry.hidden&&!started){started=true;const js=document.createElement('script');js.src='chat.js?v=intake-54';document.body.append(js)}
+ }).observe(entry,{attributes:true,attributeFilter:['hidden']})
+ sync();setInterval(sync,60000);document.addEventListener('visibilitychange',sync)
+})()
+</script></html>
