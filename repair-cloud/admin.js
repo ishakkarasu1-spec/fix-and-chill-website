@@ -155,7 +155,7 @@ new MutationObserver(showAssistant).observe($('#workspace'),{attributes:true,att
 window.addEventListener('hashchange',showAssistant)
 const booking=$('#approved-booking'),fields=booking.elements,feedback=$('#booking-result')
 const calendar=$('#visits'),manual=$('#manual'),mf=manual.elements
-const schedule=p=>p.intake?api('/rest/v1/rpc/fc_schedule_intake','POST',{p}):['move','pause'].includes(p.action)?api('/rest/v1/rpc/fc_change_visit','POST',{p}):api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
+const schedule=p=>p.directIntake?api('/rest/v1/rpc/fc_save_visit_request','POST',{p}):p.intake?api('/rest/v1/rpc/fc_schedule_intake','POST',{p}):['move','pause'].includes(p.action)?api('/rest/v1/rpc/fc_change_visit','POST',{p}):api(p.deposit&&p.stage==='save'?'/rest/v1/rpc/fc_initial_payment':'/rest/v1/rpc/fc_schedule','POST',{p})
 mf.job.onchange=()=>{mf.minutes.value=[35,60,75,50,80,''][mf.job.selectedIndex]}
 const eastern=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(x))
 const yyyy=d=>d.toISOString().slice(0,10)
@@ -377,7 +377,7 @@ async function plan(p){
  dialog.innerHTML='<form method="dialog"><h2>Review visit</h2><strong></strong><label>Service address<input name="address" required maxlength="250"></label><label>Repair minutes<input type="number" min="1" max="480" required name="minutes"></label><label><span></span><input type="number" min="0" max="600" required name="inbound"></label><label><span></span><input type="number" min="0" max="600" name="outbound"></label><small>Town estimates from OSRM / © OpenStreetMap contributors. Check traffic before confirming.</small><p><button value="save"></button><button class="secondary" value="back" formnovalidate>Back</button></p></form>'
  const f=dialog.querySelector('form').elements
  dialog.querySelector('strong').textContent=r.job+' · '+localET(r.slot).replace('T',' ')+' ET'+(p.customer_price!=null?' · $'+(p.customer_price/100).toFixed(2):'')
- dialog.querySelector('button').textContent={move:'Confirm appointment',part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
+ dialog.querySelector('button').textContent={diagnostic:'Confirm diagnostic visit',move:'Confirm appointment',part:'Book & reserve',manual:'Block time',approve:'Approve & reserve',propose:'Propose time'}[p.action]
  if(p.discount)dialog.querySelector('strong').textContent+=' · Discount −'+money(p.discount.cents)
  if(p.deposit)dialog.querySelector('strong').textContent+=' · Received '+money(p.deposit)+' via '+p.method+' · Balance '+money(p.customer_price-p.deposit)
  f.address.value=r.address||'';f.address.readOnly=!!r.address
@@ -906,11 +906,69 @@ $('#overview .summary').after(followups)
 const modes=document.createElement('div')
 modes.style.cssText='grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap'
 $('#pick-day').before(modes)
+let pendingMode=false,diagnosing=false
+const intakeFields=document.createElement('div')
+intakeFields.style.cssText='grid-column:1/-1'
+intakeFields.innerHTML='<label>Device (optional)<input maxlength="160" name="pendingDevice" placeholder="Example: iPhone 13 Pro Max"></label><label>Private notes (optional)<textarea maxlength="1500" name="pendingNotes"></textarea></label><label>Diagnostic duration (minutes)<input type="number" min="1" max="480" value="30" name="diagMinutes"></label><p role="status"></p>'
+modes.after(intakeFields)
+const diagToggle=document.createElement('button')
+diagToggle.type='button';diagToggle.className='secondary';diagToggle.textContent='Diagnostic'
+$('#part-search').closest('label').after(diagToggle)
+function setMode(){
+ const order=isOrder(),later=pendingMode&&!continuing&&!order
+ const diagnostic=diagnosing&&!continuing&&!order
+ modes.style.display=continuing||order?'none':'flex'
+ diagToggle.hidden=!!continuing||order
+ diagToggle.setAttribute('aria-pressed',String(diagnostic))
+ diagToggle.textContent=diagnostic?'✓ Diagnostic · Remove':'Diagnostic'
+ intakeFields.hidden=!later&&!diagnostic
+ fields.diagMinutes.parentElement.hidden=later||!diagnostic
+ fields.diagMinutes.disabled=later||!diagnostic
+ fields.diagMinutes.required=!later&&diagnostic
+ fields.pendingNotes.disabled=fields.pendingDevice.disabled=intakeFields.hidden
+ fields.phone.required=!later
+ fields.quote.required=!later&&!diagnostic
+ for(const x of [jobDate,fields.address,fields.customerOK,fields.ownerOK])x.required=!order&&!later
+ for(const el of [$('#pick-day'),slotStatus.parentElement,fields.customerOK.parentElement,fields.ownerOK.parentElement])el.style.display=later||order?'none':''
+ if(later){timePick.required=false;fields.slot.value=''}
+ for(const [i,b] of Array.from(modes.children).entries()){
+ const active=i===Number(later)
+ b.className=active?'':'secondary';b.setAttribute('aria-pressed',String(active))
+ }
+ intakeFields.querySelector('p').textContent=(later?'No appointment will be booked. ':'')+(fields.sku.value?'One selected part will be reserved when saved.':'No stock will be reserved.')
+ booking.querySelector('[type=submit]').textContent=order?'Save order · schedule later':later?(fields.sku.value?'Save pending & reserve part':'Save pending appointment'):diagnostic?'Review diagnostic appointment':'Review & reserve'
+}
+function toggleDiagnosis(on){
+ diagnosing=on
+ if(on&&!fields.sku.value){partSearch.value='';$('#part-hits').replaceChildren();$('#part-info').textContent='Diagnostic selected. Search again to add an optional part.'}
+ partState();queueSlots()
+}
+diagToggle.onclick=()=>toggleDiagnosis(!diagnosing)
+fields.diagMinutes.onchange=queueSlots
 for(const kind of ['Book Appointment','Pending Schedule']){
  const b=paymentLine(modes,'button',kind)
  b.type='button'
- if(kind!=='Book Appointment')b.className='secondary'
- b.onclick=()=>kind==='Book Appointment'?jobDate.focus():intake(null,kind)
+ b.onclick=()=>{pendingMode=kind==='Pending Schedule';queueSlots();partState();feedback.textContent=''}
+}
+booking.addEventListener('reset',()=>{pendingMode=diagnosing=false;queueMicrotask(setMode)})
+async function savePendingOrDiagnostic(){
+ const button=booking.querySelector('[type=submit]')
+ if(button.disabled)return
+ const customer=fields.customer.value.trim(),phone=fields.phone.value.trim()
+ if(!customer){feedback.textContent='Enter the customer name.';fields.customer.focus();return}
+ if(!pendingMode&&(!fields.slot.value||fields.slot.value.slice(0,10)!==jobDate.value||!/^\d{7,15}$/.test(phone.replace(/\D/g,'')))){feedback.textContent='Choose a time and enter a valid phone.';return}
+ const p={...initialPayment(),directIntake:true,action:'diagnostic',req:requestId??=crypto.randomUUID(),customer,phone,customer_email:fields.customerEmail.value.trim(),address:fields.address.value.trim(),device:fields.pendingDevice.value.trim(),notes:fields.pendingNotes.value.trim(),diagnostic:diagnosing,part_sku:fields.sku.value||null,version_no:fields.sku.value?Number(fields.sku.selectedOptions[0].dataset.rev):null,customer_price:fields.quote.value===''?null:newDiscount.read().total}
+ if(!booking.reportValidity())return
+ if(p.deposit&&!p.customer_price){feedback.textContent='Enter a price for this deposit.';return}
+ button.disabled=true
+ try{
+ const result=pendingMode?await schedule({...p,stage:'pending'}):await plan({...p,minutes:Number(fields.diagMinutes.value),appointment:fromET(fields.slot.value).toISOString(),customer_agreed:fields.customerOK.checked,owner_agreed:fields.ownerOK.checked})
+ if(!result.ticket)throw Error('Save failed')
+ booking.reset();resetApproval();feedback.textContent=''
+ await refresh();await reloadParts();choose('list');await showVisits();await pendingRequests()
+ note(!p.appointment?'Pending appointment saved.':'Saved. Check Appointments.')
+ }catch(err){if(!['Cancelled','Conflict','Time off','Outside hours'].includes(err.message))feedback.textContent='Check Repairs before retrying. Verify available stock and refresh parts.'}
+ finally{button.disabled=false}
 }
 function showIntakes(){
  followups.replaceChildren()
@@ -1012,8 +1070,16 @@ async function pendingRequests(){
   if(queue.querySelector('input:focus, input[data-draft]'))return
   queue.replaceChildren()
   const heading=document.createElement('h3')
-  heading.textContent='Pending appointments · '+list.length
+  const unscheduled=rows.filter(r=>r.status==='Appointment Pending'&&!isHidden(r))
+  heading.textContent='Pending appointments · '+(list.length+unscheduled.length)
   queue.append(heading)
+  for(const r of unscheduled){
+   const line=paymentLine(queue,'article',''),d=r.private_data||{}
+   paymentLine(line,'strong',[d.customer_name,r.ticket_number,r.device.replace('\nRepair: ',' · '),d.intake_kind].filter(Boolean).join(' · '))
+   paymentLine(line,'p',[d.service_address,d.customer_phone,d.intake_notes,d.requested_sku,d.price_cents!=null?money(d.price_cents):''].filter(Boolean).join(' · '))
+   ticketVisit(line,r)
+   paymentLine(line,'button','Edit repair').onclick=()=>{location.hash='repairs';setTimeout(()=>edit(r),60)}
+  }
   for(const entry of list){
    const card=document.createElement('article'),description=document.createElement('p')
    description.textContent=[entry.customer,entry.phone,entry.address,new Date(entry.slot).toLocaleString(),entry.model,entry.part,entry.quality,entry.sku,'$'+(entry.cents/100).toFixed(2)].join(' · ')
@@ -1091,7 +1157,7 @@ function orderMode(on){
 }
 function queueSlots(){
  forgetTimes();resetApproval()
- if(!isOrder()&&fields.sku.value&&fields.address.value.trim()&&jobDate.value){
+ if(!pendingMode&&!isOrder()&&(fields.sku.value||diagnosing)&&fields.address.value.trim()&&jobDate.value){
  slotStatus.textContent='Checking calendar…'
  searchDelay=setTimeout(checkSlots,400)
  }
@@ -1114,10 +1180,10 @@ async function selectTime(value,b,minutes){
 }
 timePick.oninput=()=>{if(timePick.value)selectTime(jobDate.value+'T'+timePick.value);else fields.slot.value=''}
 async function checkSlots(){
- if(isOrder())return
+ if(pendingMode||isOrder())return
  forgetTimes();resetApproval()
  const v=optionsVersion,day=jobDate.value,addr=fields.address.value.trim()
- if(!fields.sku.value||!addr||!day)return
+ if((!fields.sku.value&&!diagnosing)||!addr||!day)return
  timeOptions.options[0].text='Check date and town'
  if(day<eastern(Date.now())){slotStatus.textContent='Choose today or a future date.';return}
  if(/rehobith/i.test(addr)){
@@ -1129,7 +1195,7 @@ async function checkSlots(){
  slotStatus.textContent='Checking calendar and inventory…'
  timeOptions.options[0].text='Checking availability…'
  try{
- const d=await api(continuing?'/rest/v1/rpc/fc_received_options':'/rest/v1/rpc/fc_visit_options','POST',{ticket_id:continuing?.id,part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
+ const d=diagnosing&&!continuing?await schedule({directIntake:true,stage:'options',address:addr,appointment:fromET(day+'T09:30').toISOString(),minutes:Number(fields.diagMinutes.value)}):await api(continuing?'/rest/v1/rpc/fc_received_options':'/rest/v1/rpc/fc_visit_options','POST',{ticket_id:continuing?.id,part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:addr,earliest:fromET(day+'T09:30').toISOString()})
  if(v!==optionsVersion)return
  if(d.refresh){await reloadParts();slotStatus.textContent='Stock changed. Check the part and price again.';return}
  if(d.manual){
@@ -1233,7 +1299,7 @@ async function updateJob(){
  $('#part-info').textContent='Inventory updated. Recheck the selected part and customer price.'
  return
  }
- if(!fields.sku.value||!fields.address.value.trim()||!jobDate.value||timePick.required||!suggestions.querySelector("[data-time]"))return
+ if(diagnosing||pendingMode||!fields.sku.value||!fields.address.value.trim()||!jobDate.value||timePick.required||!suggestions.querySelector("[data-time]"))return
  const d=await api(continuing?'/rest/v1/rpc/fc_received_options':'/rest/v1/rpc/fc_visit_options','POST',{ticket_id:continuing?.id,part_sku:fields.sku.value,rev:Number(fields.sku.selectedOptions[0].dataset.rev),location_text:fields.address.value,earliest:fromET(jobDate.value+'T09:30').toISOString()})
  if(id!==partEpoch||v!==optionsVersion||booking.hidden||fields.sku.disabled||document.querySelector('dialog[open]'))return
  if(d.refresh||d.times&&d.times.map(localET).join()!==Array.from(suggestions.children,b=>b.dataset.time).join())queueSlots()
@@ -1317,8 +1383,10 @@ function openRepairPart(sku){
 function partState(){
  const choice=fields.sku.selectedOptions[0]
  orderMode(isOrder())
+ setMode()
+ if(diagnosing&&!continuing&&!isOrder()&&!choice?.value){reservation.textContent='Diagnostic · No part selected · No stock change';return}
  if(choice?.value){
- reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number+' · Preference: '+(continuing.private_data.order_note||'None'):isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+' · Not reserved yet. Confirm with Book & reserve.')
+ reservation.textContent=choice.textContent+' — '+(continuing?'Scheduling '+continuing.ticket_number+' · Preference: '+(continuing.private_data.order_note||'None'):isOrder()?'Order for '+(fields.customer.value.trim()||'customer')+' · Save below. No stock or time reserved.':'Selected for '+(fields.customer.value.trim()||'this repair')+(pendingMode?' · Reserved when saved.':' · Not reserved yet. Confirm with Book & reserve.'))
  reservation.style.background='#fff2ce';return
  }
  const match=fields.sku.length===2?fields.sku.options[1]:null
@@ -1343,7 +1411,15 @@ fields.sku.onchange=e=>{
  for(const b of $('#part-hits').children)b.setAttribute('aria-pressed',String(b.dataset.sku===fields.sku.value))
  queueSlots()
 }
-partSearch.oninput=()=>showParts()
+partSearch.oninput=()=>{
+ if(!continuing&&/^diag/i.test(partSearch.value.trim())){
+ const b=document.createElement('button')
+ b.type='button';b.textContent='Diagnostic · Inspection only · Optional part'
+ b.onclick=()=>toggleDiagnosis(true)
+ $('#part-hits').replaceChildren(b);$('#part-info').textContent='Choose Diagnostic to inspect the device.';return
+ }
+ showParts()
+}
 partSearch.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#part-hits button')?.click()}}
 async function reloadParts(sku){
  const id=++partEpoch,version=sessionVersion
@@ -1360,6 +1436,7 @@ $('#get-parts').onclick=()=>reloadParts()
 document.addEventListener('fc-part-added',e=>{partSearch.value=e.detail.sku;reloadParts(e.detail.sku)})
 booking.onsubmit=async e=>{
  e.preventDefault()
+ if(!continuing&&!isOrder()&&(pendingMode||diagnosing))return savePendingOrDiagnostic()
  const version=sessionVersion
  if(!fields.sku.value){feedback.textContent='Search and select a part first.';partSearch.focus();return}
  if(continuing&&(isOrder()||fields.sku.value!==continuing.private_data.order_sku)){alert('Select the received stock item for this ticket.');return}
@@ -1867,5 +1944,6 @@ $('#copy-link').addEventListener('click',e=>busy(e.target,async()=>{try{await na
 $('#copy-customer-message').addEventListener('click',e=>busy(e.target,async()=>{try{await navigator.clipboard.writeText($('#customer-message').value);note('Customer message copied. Send it by text or email.');}catch(_){$('#customer-message').select();note('Select and copy the message manually.');}}));
 
 (async()=>{if(!FC_SESSION.saved())return;const button=$('#login-form button');button.disabled=true;note('Restoring your session...');try{accessToken=await FC_SESSION.access();const admins=await api('/rest/v1/fc_admins?select=user_id');if(!admins.length)throw Error('This account is not authorized.');await refresh();loadLocal();$('#login').hidden=true;$('#workspace').hidden=false;note('Signed in.');}catch(e){lock();note('Please sign in again. '+e.message);}finally{button.disabled=false;}})();
+setMode()
 window.addEventListener('storage',e=>{if(e.key===FC_SESSION.key&&!e.newValue){lock();note('Signed out on this device.');}});
 })();

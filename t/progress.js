@@ -28,7 +28,7 @@ function render(r){
  if(r.status==='Waiting for Part')stages.push('Waiting for Part')
  stages.push('Part Ordered','Part Shipped','Part Received')
  }
- if(r.status==='Appointment Pending')stages.push('Appointment Pending')
+ if(r.status==='Appointment Pending'||r.status==='Repair Request Received')stages.push('Appointment Pending')
  stages.push('Appointment Confirmed','On My Way','Arrived')
  if(r.status==='Device Received')stages.push('Device Received')
  stages.push('In Repair')
@@ -46,6 +46,7 @@ function render(r){
  steps.hidden=closed
  const when=confirmed?new Date(r.appointment).toLocaleString('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'})+' ET':''
  const info=[]
+ if(r.part_reserved&&!closed&&!done)info.push('Part reserved for your repair.')
  if(!closed&&!done&&r.status!=='Ready for Pickup'){
  if(confirmed)info.push('Appointment · '+when)
  else if(r.status==='Repair Request Received')info.push('Appointment not confirmed yet.'+(r.estimated_completion==='Diagnostic Required'?' Diagnostic Required. We’ll check the issue before recommending a repair.':''))
@@ -68,7 +69,7 @@ async function check(){
  el('refresh').disabled=true
  el('message').textContent='Checking repair status…'
  try{
- const res=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_track_progress_v2',{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:token}),cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
+ const res=await fetch(FC_CLOUD.projectUrl+'/rest/v1/rpc/fc_track_progress_v3',{method:'POST',headers:{apikey:FC_CLOUD.publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:token}),cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
  if(!res.ok)throw Error()
  const [r]=await res.json()
  if(!r){
