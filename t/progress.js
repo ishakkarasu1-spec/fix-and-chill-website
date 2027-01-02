@@ -29,7 +29,7 @@ function render(r){
  stages.push('Part Ordered','Part Shipped','Part Received')
  }
  if(r.status==='Appointment Pending')stages.push('Appointment Pending')
- stages.push('Appointment Confirmed','On My Way')
+ stages.push('Appointment Confirmed','On My Way','Arrived')
  if(r.status==='Device Received')stages.push('Device Received')
  stages.push('In Repair')
  if(r.status==='Ready for Pickup')stages.push('Ready for Pickup')
@@ -38,7 +38,7 @@ function render(r){
  if(!closed)stages.forEach((s,i)=>{
  const li=document.createElement('li')
  li.textContent=s
- const visit=s==='Appointment Confirmed'||s==='On My Way'
+ const visit=s==='Appointment Confirmed'||s==='On My Way'||s==='Arrived'
  if(i<=index&&(!visit||confirmed||s===current))li.className='active'
  if(i===index)li.setAttribute('aria-current','step')
  steps.append(li)
@@ -50,7 +50,7 @@ function render(r){
  if(confirmed)info.push('Appointment · '+when)
  else if(r.status==='Appointment Pending')info.push('Your previous appointment was removed. We’ll confirm a new time with you.')
  else if(r.status==='Item Received')info.push('Your part has arrived. We’ll contact you to confirm your appointment.')
- else if(order&&current!=='In Repair'&&current!=='On My Way'&&current!=='Device Received')info.push('Appointment pending. We’ll contact you once your part arrives.')
+ else if(order&&current!=='In Repair'&&current!=='On My Way'&&current!=='Arrived'&&current!=='Device Received')info.push('Appointment pending. We’ll contact you once your part arrives.')
  else if(r.status==='Booked')info.push('Appointment pending. Your technician will confirm the time.')
  if(r.estimated_completion)info.push('Estimated completion · '+r.estimated_completion)
  }

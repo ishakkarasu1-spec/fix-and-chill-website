@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const $=s=>document.querySelector(s),cfg=window.FC_CLOUD;
-const statuses=['Booked','Appointment Pending','Item Ordered','Item Shipped','Item Received','Waiting for Part','On My Way','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
+const statuses=['Booked','Appointment Pending','Item Ordered','Item Shipped','Item Received','Waiting for Part','On My Way','Arrived','Device Received','In Repair','Ready for Pickup','Repair Finished','Repair Completed','Delivered','Cancelled','Refunded'];
 const form=$('#ticket-form');let accessToken='',rows=[],editing=null,sourceId=null,localTickets=[],linkTicket='';
 function note(s){$('#notice').textContent=s;}
 const assistant=document.createElement('section')
