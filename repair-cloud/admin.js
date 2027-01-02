@@ -259,6 +259,20 @@ function fromET(s){
  if(!Number.isFinite(u))return new Date(NaN)
  return new Date(u+u-Date.parse(localET(u)+'Z'))
 }
+function completedVisits(date){
+ return rows.filter(r=>finished(r.status)&&Number.isFinite(Date.parse(r.private_data?.appointment))&&eastern(r.private_data.appointment)===date)
+ .sort((a,b)=>Date.parse(a.private_data.appointment)-Date.parse(b.private_data.appointment))
+}
+function showCompleted(root,visits){
+ if(!visits.length)return
+ const box=paymentLine(root,'section','')
+ box.className='completed-visits'
+ paymentLine(box,'strong','Completed visits · '+visits.length)
+ for(const r of visits){
+ const d=r.private_data
+ paymentLine(box,'p',[new Date(d.appointment).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET',d.customer_name,r.device.replace('\nRepair: ',' / '),d.service_address,r.ticket_number,'Repair Done'].filter(Boolean).join(' · '))
+ }
+}
 async function showVisits(){
  const epoch=++calendarEpoch
  calendar.hidden=$('#workspace').hidden||location.hash!=='#appointments'
@@ -272,7 +286,7 @@ async function showVisits(){
  if(calendar.hidden||epoch!==calendarEpoch)return
  allVisits=vlist||[];blocks=blist||[];drawMonth();halfHours()
  const visits=allVisits.filter(v=>eastern(v.starts)===selected)
- day.textContent=selected+(visits.length?' · Scheduled visits':' · No scheduled visits')
+ day.textContent=selected+' · Active visits · '+visits.length
  if(!blist)day.append(' · Time off unavailable. Refresh before scheduling.')
  for(const v of visits){
  const row=document.createElement('p')
@@ -291,6 +305,7 @@ async function showVisits(){
  }
  row.append(' ',cancel);day.append(row)
  }
+ showCompleted(day,completedVisits(selected))
  }catch(err){if(epoch!==calendarEpoch)return
  day.textContent=selected+' · Calendar unavailable. '+err.message
  const retry=paymentLine(day,'button','Retry calendar');retry.onclick=showVisits
@@ -827,15 +842,17 @@ async function dashboard(){
  paymentLine(upcoming,'summary','Upcoming appointments · '+next.length)
  for(const visit of next.slice(0,5))paymentLine(upcoming,'p',[localET(visit.starts).replace('T',' ')+' ET',visit.name,visit.job,visit.location].join(' · '))
  const today=visits.filter(x=>day(new Date(x.starts))===day(new Date()))
- $('#today-count').textContent=today.length
+ const doneToday=completedVisits(eastern(Date.now()))
+ $('#today-count').textContent=today.length+doneToday.length
  $('#pending-count').textContent=requests?.filter(x=>x.state==='Pending').length??'—'
  $('#asof').textContent=day(new Date())+' · Eastern time'
- if(!today.length)list.textContent='No visits scheduled today.'
+ list.textContent=today.length||doneToday.length?'Active · '+today.length+' / Completed · '+doneToday.length:'No visits scheduled today.'
  for(const visit of today){
  const line=document.createElement('p')
  line.textContent=[new Date(visit.starts).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}),visit.name,visit.job,visit.location].join(' · ')
  list.append(line)
  }
+ showCompleted(list,doneToday)
  }catch{if(v===dashboardVersion)$('#asof').textContent='Could not load calendar. Refresh records to try again.'}
 }
 setInterval(()=>{if(!document.hidden&&location.hash==='#dashboard')dashboard()},60000)
