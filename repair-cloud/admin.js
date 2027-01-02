@@ -1934,16 +1934,7 @@ function ticketParts(card,r,inline=false){
      }
     }
    }
-   for(const c of changes.filter(c=>c.op==='release')){
-    const row=add(body,'p',c.sku+' · Remove on save ')
-    button(row,'Undo',()=>stage('hold',items.find(i=>i.sku===c.sku)))
-   }
    const history=baseline.filter(l=>!['held','used'].includes(l.state))
-   if(history.length){
-    const details=add(body,'details','')
-    add(details,'summary','Part History ('+history.length+')')
-    history.forEach(l=>add(details,'p',l.sku+' · '+l.state))
-   }
    if(finished(r.status)||['Cancelled','Refunded'].includes(r.status))return
    if(!inline){
     button(body,'Add / remove parts',()=>{
@@ -1981,10 +1972,11 @@ function ticketParts(card,r,inline=false){
     const model=normalize(i.model)
     const iphone=i.brand==='Apple'&&/^1[1-9](?: |$)/.test(model)?'iPhone ':''
     const title=[i.brand,iphone+model,i.part,i.quality,i.sku].filter(Boolean).join(' · ')
-    const assigned=i.sku&&(active.some(l=>l.sku===i.sku)||changes.some(c=>c.sku===i.sku))
-    const free=i.on_hand-i.reserved
-    const ok=!assigned&&!i.virtual&&i.offer==='Stock'&&free>0
-    const status=i.virtual?'Catalog only':assigned?'Already assigned':i.offer!=='Stock'?i.offer:free>0?free+' available':i.reserved?'Fully reserved':'Out of stock'
+    const assigned=i.sku&&active.some(l=>l.sku===i.sku)
+    const removed=changes.some(c=>c.sku===i.sku&&c.op==='release')
+    const free=i.on_hand-i.reserved+(removed?1:0)
+    const ok=removed||(!assigned&&!i.virtual&&i.offer==='Stock'&&free>0)
+    const status=removed?'Available to re-add':i.virtual?'Catalog only':assigned?'Already assigned':i.offer!=='Stock'?i.offer:free>0?free+' available':i.reserved?'Fully reserved':'Out of stock'
     const label=title+' · '+(i.repair_cents>0?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+status
     return {i,ok,label,match:normalize(title+' '+i.model)+' '+String(i.sku||'').toLowerCase(),rank:ok?0:i.virtual?2:1}
    }).sort((a,b)=>a.rank-b.rank)
