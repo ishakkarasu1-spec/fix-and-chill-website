@@ -1433,7 +1433,10 @@ async function reloadParts(sku){
  }catch{$('#part-info').textContent=feedback.textContent='Inventory unavailable. Refresh parts to retry.'}
 }
 $('#get-parts').onclick=()=>reloadParts()
-document.addEventListener('fc-part-added',e=>{partSearch.value=e.detail.sku;reloadParts(e.detail.sku)})
+document.addEventListener('fc-part-added',e=>{
+ document.querySelectorAll('[data-parts-ticket]').forEach(el=>el.reloadTicketParts?.())
+ if(booking.hidden||$('#cloud-view').dataset.panel!=='new')return
+ partSearch.value=e.detail.sku;reloadParts(e.detail.sku)})
 booking.onsubmit=async e=>{
  e.preventDefault()
  if(!continuing&&!isOrder()&&(pendingMode||diagnosing))return savePendingOrDiagnostic()
@@ -1829,34 +1832,53 @@ function ticketParts(card,r,inline=false){
     }
    }
    if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
-   const choices=items.filter(i=>i.offer==='Stock'&&i.on_hand>i.reserved&&!lines.some(l=>l.sku===i.sku&&l.state!=='released'))
-   if(!choices.length){add(body,'p','No other parts available to reserve.');return}
    const extra=add(body,'details','')
-   add(extra,'summary',lines.some(l=>l.state==='held'||l.state==='used')?'Reserve another part':'Reserve a part')
-   extra.open=inline
+   add(extra,'summary','Search all parts')
+   extra.open=true
    const search=add(extra,'input','')
    search.type='search'
    search.placeholder='Search model, part or SKU'
    search.setAttribute('aria-label',search.placeholder)
-   search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();select.focus()}}
-   const select=add(extra,'select','')
-   select.setAttribute('aria-label','Available part')
-   select.style.maxWidth='100%'
+   search.value=panel.lastQuery||''
+   const info=add(extra,'small','')
+   const results=add(extra,'div','')
+   results.style.cssText='max-height:300px;overflow:auto;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)'
+   const normalize=s=>phoneCatalog.name(String(s||'')).replace(/(\d)(?=pro|mini|plus)/g,'$1 ').replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/pro\s*max/g,'pro max').replace(/\s+/g,' ').trim()
+   const pool=items.concat(phoneCatalog.missing(items)).map(i=>{
+    const model=normalize(i.model)
+    const iphone=i.brand==='Apple'&&/^1[1-9](?: |$)/.test(model)?'iPhone ':''
+    const title=[i.brand,iphone+model,i.part,i.quality,i.sku].filter(Boolean).join(' · ')
+    const assigned=i.sku&&lines.some(l=>l.sku===i.sku&&l.state!=='released')
+    const free=i.on_hand-i.reserved
+    const ok=!assigned&&!i.virtual&&i.offer==='Stock'&&free>0
+    const status=i.virtual?'Catalog only':assigned?'Already assigned':i.offer!=='Stock'?i.offer:free>0?free+' available':i.reserved?'Fully reserved':'Out of stock'
+    const label=title+' · '+(i.repair_cents>0?'$'+(i.repair_cents/100).toFixed(2):'Unpriced')+' · '+status
+    return {i,ok,label,match:normalize(title+' '+i.model)+' '+String(i.sku||'').toLowerCase(),rank:ok?0:i.virtual?2:1}
+   }).sort((a,b)=>a.rank-b.rank)
+   search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
    search.oninput=()=>{
-    select.replaceChildren(new Option('Choose the exact part',''))
-    const terms=search.value.toLowerCase().trim().split(/\s+/)
-    for(const i of choices){
-     const label=[i.brand,i.model,i.part,i.quality,i.sku,i.repair_cents>0?'$'+(i.repair_cents/100).toFixed(2):'',(i.on_hand-i.reserved)+' available'].filter(Boolean).join(' · ')
-     if(terms.every(t=>label.toLowerCase().includes(t)))select.add(new Option(label,i.sku))
+    panel.lastQuery=search.value
+    const terms=normalize(search.value).split(/\s+/)
+    const list=pool.filter(x=>terms.every(t=>x.match.includes(t)))
+    info.textContent=list.length?list.length+' matches · Available stock first':'No matches in saved inventory or catalog'
+    results.replaceChildren()
+    results.scrollTop=0
+    let offset=0
+    function more(){
+     for(const {i,ok,label} of list.slice(offset,offset+40)){
+      const row=add(results,'div',label+' ')
+      row.style.overflowWrap='anywhere'
+      if(ok)button(row,'Reserve',()=>update('hold',i))
+      else if(i.offer!=='Disabled')button(row,i.virtual?'Set up part':'View / edit stock',()=>{
+       document.dispatchEvent(new CustomEvent(i.virtual?'fc-model-part':'fc-edit-part',{detail:i.virtual?i:i.sku}))
+      })
+     }
+     offset+=40
+     if(offset<list.length)button(results,'Show more',e=>{e.currentTarget.remove();more()})
     }
-    if(select.options.length===1)select.options[0].text='No matching stock'
+    more()
    }
    search.oninput()
-   button(extra,'Confirm approval & reserve',()=>{
-    const item=choices.find(i=>i.sku===select.value)
-    if(item)update('hold',item)
-    else select.focus()
-   })
   }catch{
    body.replaceChildren()
    add(body,'p','Stock status unconfirmed. Reload the assignment before retrying.')
