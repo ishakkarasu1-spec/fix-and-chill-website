@@ -569,6 +569,7 @@ function printReceipt(entry,tickets){
  line('Discount'+(deal.kind==='percent'?' ('+deal.value/100+'%)':''),'−'+money(deal.cents))
  if(deal.reason)line('Reason',deal.reason)
  }
+ for(const item of r?.private_data?.checkout_extras||[])line('Included · '+item.name,money(item.cents))
  line('Repair total',money(ticket.total))
  if(ticket.credited)line('Credit',money(ticket.credited))
  line('Net paid',money(ticket.paid))
@@ -795,6 +796,90 @@ function editorPayments(r){
  paymentLine(editorPay,'small',' Payments never close a repair. Select Repair Done and save to finish.')
 }
 editorPayments(null)
+function extraPrice(data,delta){
+ const discount=data.discount
+ const original=(discount?.original??data.price_cents)+delta
+ const cents=discount?(discount.kind==='percent'?Math.round(original*discount.value/10000):discount.cents):0
+ return {...data,price_cents:original-cents,...(discount?{discount:{...discount,original,cents}}:{})}
+}
+function checkoutExtras(root,x,id){
+ const r=rows.find(t=>t.id===id)
+ if(!r||!r.updated_at)return
+ const data=r.private_data||{},extras=data.checkout_extras||[]
+ for(const item of extras)paymentLine(root,'p','Included · '+item.name+' · '+money(item.cents))
+ if(x.total==null||x.total!==data.price_cents||['Cancelled','Refunded'].includes(x.status)||x.credited)return
+ const box=paymentLine(root,'details','')
+ paymentLine(box,'summary','+ Add sale · Manual / Excel catalog')
+ paymentLine(box,'small','Add only items not included in the repair price. Catalog prices come from saved inventory. Reserve physical parts separately under Assigned Parts.')
+ const field=(label,type)=>{
+  const input=paymentLine(paymentLine(box,'label',label),'input','')
+  input.type=type
+  return input
+ }
+ const search=field('Find a catalog price (optional)','search')
+ const hits=paymentLine(box,'div','')
+ hits.style.cssText='max-height:190px;overflow:auto'
+ const name=field('Item or service','text')
+ name.maxLength=90
+ const price=field('Extra price before discount (USD)','number')
+ price.min='0.01';price.step='0.01'
+ const preview=paymentLine(box,'p','')
+ const save=paymentLine(box,'button','Add to total')
+ save.type='button'
+ let sku='',items,pending
+ const amount=()=>Math.round(price.valueAsNumber*100)
+ function show(){
+  const cents=amount()
+  save.disabled=!name.value.trim()||!price.validity.valid||!Number.isSafeInteger(cents)||cents<=0
+  preview.textContent=save.disabled?'':'New total '+money(extraPrice(data,cents).price_cents)+' · Includes applicable discount'
+ }
+ name.oninput=()=>{sku='';show()}
+ price.oninput=show
+ show()
+ search.oninput=async()=>{
+  hits.replaceChildren()
+  if(!search.value.trim())return
+  try{
+   items=await (pending??=api('/rest/v1/rpc/fc_inventory_list','POST',{}))
+  }catch{pending=null;hits.textContent='Inventory unavailable. Retry or enter manually.';return}
+  hits.replaceChildren()
+  if(!search.value.trim())return
+  const terms=partQuery(search.value).split(/\s+/)
+  for(const i of items){
+   if(i.offer==='Disabled')continue
+   const label=[i.model,i.part,i.quality].filter(Boolean).join(' · ')
+   const model=partQuery(i.model)
+   const match=partQuery([i.brand,/^1[1-9]/.test(model)&&i.brand==='Apple'?'iphone':'',model,i.part,i.quality,i.sku].join(' '))
+   if(!partMatches(match,model,terms))continue
+   const b=paymentLine(hits,'button',label+' · '+i.sku+' · '+(i.repair_cents?money(i.repair_cents):'Enter price')+' · '+(i.offer==='Stock'?(i.on_hand-i.reserved)+' available':i.offer))
+   b.type='button';b.className='secondary'
+   b.onclick=()=>{sku=i.sku;name.value=label.slice(0,90);price.value=i.repair_cents?(i.repair_cents/100).toFixed(2):'';hits.replaceChildren();search.value='';show();price.focus()}
+  }
+  if(!hits.childElementCount)hits.textContent='No saved match. Enter manually below.'
+ }
+ save.onclick=async()=>{
+  if(save.disabled||box.dataset.saving)return
+  const item={name:name.value.trim(),sku,cents:amount()}
+  const next=extraPrice(data,item.cents)
+  next.checkout_extras=[...extras,item]
+  if(editing===id&&(editStamp!==r.updated_at||editDiscount.read().total!==x.total)){alert('Save or refresh your repair edits first.');return}
+  if(!confirm('Add '+item.name+' · '+money(item.cents)+' to '+x.number+'? New total '+money(next.price_cents)+'. No payment or stock change.'))return
+  box.dataset.saving='1';save.disabled=true
+  const v=sessionVersion
+  try{
+   const saved=await api('/rest/v1/fc_repair_tickets?id=eq.'+encodeURIComponent(id)+'&updated_at=eq.'+encodeURIComponent(r.updated_at),'PATCH',{private_data:next})
+   if(!saved.length||saved[0].private_data?.checkout_extras?.length!==extras.length+1)throw Error()
+   if(v!==sessionVersion)return
+   if(editing===id&&editStamp===r.updated_at){
+    form.elements.customer_price.value=(next.price_cents/100).toFixed(2)
+    editDiscount.set(next.discount)
+    editStamp=saved[0].updated_at
+   }
+   await refresh()
+   if(root.open&&box.isConnected&&v===sessionVersion)await checkout(id)
+  }catch{if(box.isConnected){root.close();alert('Refresh records and verify the total before retrying.')}}
+ }
+}
 async function checkout(ticket){
  const v=sessionVersion,d=await payments({ticket})
  if(v!==sessionVersion)return
@@ -809,6 +894,7 @@ async function checkout(ticket){
  paymentLine(payDialog,'p','Repair total '+(x.total==null?'not set':money(x.total))+' · Net paid '+money(x.paid))
  if(x.credited)paymentLine(payDialog,'p','Refund credit · '+money(x.credited))
  paymentLine(payDialog,'strong',due==null?'Set a repair price in Edit.':(['Cancelled','Refunded'].includes(x.status)?'Closed · Check refund':due<0?'Overpaid '+money(-due):due===0?(x.credited?(x.paid?'Partially refunded · No balance due':'Refunded'):paymentStatus(x)):(x.paid?'Partially paid · ':'')+'Balance '+money(due)))
+ checkoutExtras(payDialog,x,ticket)
  if(!x.entries&&!x.current_record)paymentLine(payDialog,'p','Older ticket. Verify previous payments before recording any balance.')
  paymentLine(payDialog,'p','Record money already received or returned. This does not charge a card or issue a refund.')
  const form=document.createElement('form')
@@ -1780,6 +1866,10 @@ async function refresh(){
  renderTickets();cloudView();dashboard();if(finder.value)findPeople();
 }
 $('#ticket-search').addEventListener('input',renderTickets);
+const partQuery=s=>phoneCatalog.name(String(s||'')).replace(/(\d)(?=pro|mini|plus)/g,'$1 ').replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/pro\s*max/g,'pro max').replace(/\s+/g,' ').trim()
+function partMatches(match,model,terms){
+ return terms.every(t=>/^\d+$/.test(t)?(model.match(/\d+/g)||[]).includes(t):match.includes(t))
+}
 function canAssign(r){return !r.private_data?.order_sku||!['Item Ordered','Item Shipped','Waiting for Part'].includes(r.status)}
 function ticketParts(card,r,inline=false){
  card.dataset.partsTicket=r.id
@@ -1804,6 +1894,7 @@ function ticketParts(card,r,inline=false){
   try{
    const lines=await api('/rest/v1/rpc/fc_ticket_part','POST',{t:r.id,op,s:part.sku??null,h:op==='hold'?crypto.randomUUID():part.hold??null,rev:part.revision??null,approved:op==='hold'})
    if(op!=='list'){
+    panel.lastQuery=''
     for(const target of document.querySelectorAll('[data-parts-ticket]')){
      if(target.dataset.partsTicket!==String(r.id))continue
      const badge=target.querySelector('[data-part-state]')
@@ -1825,7 +1916,8 @@ function ticketParts(card,r,inline=false){
    const items=await api('/rest/v1/rpc/fc_inventory_list','POST',{})
    body.replaceChildren()
    for(const line of lines){
-    const row=add(body,'p',line.sku+' · '+line.state+' ')
+    const item=items.find(i=>i.sku===line.sku)
+    const row=add(body,'p',[item?.model,item?.part,item?.quality,line.sku,line.state].filter(Boolean).join(' · ')+' ')
     if(line.state==='held'){
      button(row,'Release',()=>update('release',line))
      button(row,'Mark installed',()=>update('use',line))
@@ -1833,8 +1925,9 @@ function ticketParts(card,r,inline=false){
    }
    if(!r.private_data?.customer_name?.trim()){add(body,'p','Save the customer name before assigning a part.');return}
    const extra=add(body,'details','')
-   add(extra,'summary','Search all parts')
-   extra.open=true
+   const hasParts=lines.some(l=>['held','used'].includes(l.state))
+   add(extra,'summary',hasParts?'+ Add another part':'Search all parts')
+   extra.open=!hasParts
    const search=add(extra,'input','')
    search.type='search'
    search.placeholder='Search model, part or SKU'
@@ -1843,7 +1936,7 @@ function ticketParts(card,r,inline=false){
    const info=add(extra,'small','')
    const results=add(extra,'div','')
    results.style.cssText='max-height:300px;overflow:auto;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)'
-   const normalize=s=>phoneCatalog.name(String(s||'')).replace(/(\d)(?=pro|mini|plus)/g,'$1 ').replace(/\b(1[1-9])\s*pm\b/g,'$1 pro max').replace(/pro\s*max/g,'pro max').replace(/\s+/g,' ').trim()
+   const normalize=partQuery
    const pool=items.concat(phoneCatalog.missing(items)).map(i=>{
     const model=normalize(i.model)
     const iphone=i.brand==='Apple'&&/^1[1-9](?: |$)/.test(model)?'iPhone ':''
@@ -1859,7 +1952,8 @@ function ticketParts(card,r,inline=false){
    search.oninput=()=>{
     panel.lastQuery=search.value
     const terms=normalize(search.value).split(/\s+/)
-    const list=pool.filter(x=>terms.every(t=>x.match.includes(t)))
+    if(!search.value.trim()){info.textContent='Type a model, part or SKU to search.';results.replaceChildren();return}
+    const list=pool.filter(x=>partMatches(x.match,String(x.i.model),terms))
     info.textContent=list.length?list.length+' matches · Available stock first':'No matches in saved inventory or catalog'
     results.replaceChildren()
     results.scrollTop=0
@@ -1870,6 +1964,7 @@ function ticketParts(card,r,inline=false){
       row.style.overflowWrap='anywhere'
       if(ok)button(row,'Reserve',()=>update('hold',i))
       else if(i.offer!=='Disabled')button(row,i.virtual?'Set up part':'View / edit stock',()=>{
+       panel.lastQuery='';search.value='';search.oninput();extra.open=false
        document.dispatchEvent(new CustomEvent(i.virtual?'fc-model-part':'fc-edit-part',{detail:i.virtual?i:i.sku}))
       })
      }
